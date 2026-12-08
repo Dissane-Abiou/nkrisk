@@ -1,7 +1,8 @@
 # nkrisk — État d'avancement
 
 **Dépôt** · github.com/Dissane-Abiou/nkrisk
-**Dernière mise à jour** · 8 décembre 2026, après la séance 16
+**Dernière mise à jour** · 8 décembre 2026, après la séance 16 et le
+deuxième rapport sur données réelles
 
 > Ce fichier est le journal de bord du projet : ce qui existe, ce que
 > chaque séance a produit, ce qui ne marche pas encore, et ce qui vient
@@ -18,12 +19,12 @@
 | | |
 |---|---|
 | **Séances** | 16 |
-| **Commits** | 19, du 23 août au 8 décembre 2026 |
+| **Commits** | 20, du 23 août au 8 décembre 2026 |
 | **Version** | 0.3.0 |
 | **Modules** | 20 |
 | **Lignes versionnées** | ~27 200, dont ~25 500 de Python |
 | **Répartition** | 10 869 source · 8 626 tests · 5 968 démonstrations |
-| **Tests** | 485 (459 rapides ~60 s · 26 Monte Carlo ~35 s) |
+| **Tests** | 487 (461 rapides ~60 s · 26 Monte Carlo ~35 s) |
 | **Couverture** | 90 % |
 | **Analyse statique** | ruff propre · **`mypy --strict`** sans erreur (22 fichiers) |
 | **CI** | GitHub Actions, 4 travaux, Python 3.11 / 3.12 / 3.13 |
@@ -40,11 +41,12 @@ paie la correction des signes propres de la séance 7.
 
 ## 1bis. Le premier verdict du moteur sur de vraies données
 
-**24 novembre 2026** · 12 titres TSX et NYSE · 2 834 séances communes ·
-2015-05-22 → 2026-11-23 · `docs/rapport-validation.html`
+**8 décembre 2026** · 12 titres TSX et NYSE · 2 842 séances communes ·
+2015-05-22 → 2026-12-04 · `docs/rapport-validation.html`
+*(première exécution le 24 novembre, avec la forme gaussienne imposée)*
 
-C'est la première fois que le moteur rend une opinion complète sur un
-marché réel. Il se rejette lui-même, et c'est le résultat qui compte.
+Le moteur rend une opinion complète sur un marché réel. Il se rejette
+lui-même, et c'est le résultat qui compte.
 
 | modèle | inventaire | protocole modèle | queue | **verdict** | contraint par |
 |---|---|---|---|---|---|
@@ -88,26 +90,71 @@ Le conflit de PÉRIMÈTRE s'est déclenché : tous les verdicts ci-dessus
 sont conditionnels à des données que le moteur lui-même tient pour
 suspectes, et les instruments en aval n'ont pas été restreints.
 
-### Une limite que seule cette exécution pouvait révéler
+### La limite de la séance 14, et ce que la séance 16 en a vraiment fait
 
-**Les quatre modèles sont rejetés sur la queue pour la même raison, et
-cette raison n'est pas eux.** Le protocole impose à chaque modèle de
-covariance une forme de queue GAUSSIENNE : VaR = σ·1,96 et
-ES = VaR·1,193. Sur un marché réel, le rapport ES/VaR réalisé vaut entre
-1,29 et 1,37 — franchement hors de l'intervalle attendu.
+Le premier rapport rejetait les quatre modèles sur la queue **pour la
+même raison, et cette raison n'était pas eux** : le protocole imposait à
+chaque modèle une forme GAUSSIENNE, VaR = σ·1,96 et ES = VaR·1,193, là
+où les résidus réalisés ont un rapport de **1,786**.
 
-Le verdict de queue rejette donc l'hypothèse gaussienne que *j'ai*
-imposée, pas la qualité des estimateurs de covariance. C'est une
-information vraie et utile — une queue gaussienne est fausse sur un vrai
-marché — mais elle ne discrimine pas entre les quatre modèles.
+La séance 16 laisse chaque modèle ajuster sa forme. Voici ce que ça
+donne sur ces données :
 
-**✅ Corrigé à la séance 16.** Chaque modèle ajuste désormais sa propre
-forme de queue, causalement, et la colonne discrimine : sur un univers à
-queues de Student, la forme imposée donne **un seul** verdict pour les
-quatre modèles, la forme ajustée en donne **deux** — trois modèles
-validés et l'EWMA rejeté sur le *niveau* (81 dépassements pour 45
-attendus), ce qui est son vrai défaut. Reste à relancer le rapport réel
-pour voir ce que cela change sur le marché de Toronto.
+| modèle | ν̂ | annonce | réalisé | forme | niveau | dépassements |
+|---|---|---|---|---|---|---|
+| empirique | 4,0 | 1,447 | 1,811 | REJETÉ | REJETÉ | 87 pour 58 |
+| Ledoit-Wolf | 4,1 | 1,429 | 1,797 | REJETÉ | REJETÉ | 89 pour 58 |
+| EWMA λ=0,94 | 6,2 | 1,327 | 1,581 | REJETÉ | REJETÉ | 102 pour 58 |
+| facteurs | 3,7 | 1,485 | 1,811 | REJETÉ | REJETÉ | 80 pour 58 |
+
+**L'ajustement marche** — ν̂ entre 3,7 et 6,2, des queues franchement
+lourdes, pas le plafond — **et ne suffit pas.** Il comble 40 % de
+l'écart, et les quatre restent rejetés sur les deux composantes.
+
+### ⚠️ Et c'est là que j'ai trouvé une erreur de ma part, et une limite de méthode
+
+**L'erreur.** J'avais écrit ici, dans le README, dans la docstring de
+`tailshape.py` et dans un message de commit poussé, que « sur un marché
+réel le rapport ES/VaR réalisé vaut entre 1,29 et 1,37 ». Ce ne sont pas
+des mesures : ce sont les rapports d'une Student ν=8 et ν=5, pris dans la
+docstring de `shortfall.py` et présentés comme une observation. La vraie
+valeur, **1,786**, était imprimée dans le rapport que j'avais sous les
+yeux. Elle est reproductible : 1,788 un mois plus tard. Avec 1,30 pour
+cible, un ν̂ annonçant 1,43 comblait l'écart ; avec 1,79, il n'en comble
+que 40 %. Le chiffre inventé a donc justifié une conclusion fausse sur ce
+que la séance pouvait réparer.
+
+**La limite de méthode, et elle vaut plus que la séance 16 elle-même.**
+L'écart restant n'est pas de la forme. La cause est que les résidus
+z = r/σ̂ ne sont **pas homoscédastiques** quand σ̂ est en retard :
+
+```
+écart-type annuel de z (Ledoit-Wolf)
+2017  0,90    2020  2,86    2023  0,78
+2018  1,39    2021  0,75    2024  0,91
+2019  0,74    2022  1,46    2025  1,28
+```
+
+Mettre onze ans d'un tel mélange en commun produit une queue épaisse
+**par construction**, quelle que soit la queue conditionnelle. Deux
+mesures le confirment :
+
+- retirer les **cinq** pires résidus — tous de mars 2020 — fait tomber
+  le rapport de 1,798 à 1,460, soit 92 % de l'écart pour 0,2 % des
+  observations ;
+- une restandardisation causale par la volatilité locale des résidus le
+  ramène à **1,327**, pour une forme qui en annonce 1,317.
+
+Donc **la composante FORME hérite du défaut de NIVEAU**, et les deux
+composantes que la séance 14 a déclarées séparables ne le sont pas sur
+un vrai marché. Les univers simulés ne l'ont pas montré parce que σ̂ y
+suit la vérité de près — même classe d'angle mort qu'aux séances 12 et
+14, la quatrième fois.
+
+Le mécanisme est verrouillé par deux tests, la correction n'est pas
+écrite : c'est le sujet de la séance 17.
+→ `test_un_melange_dechelles_gaussiennes_a_une_queue_epaisse`,
+`test_une_bouffee_de_volatilite_fait_rejeter_la_FORME`
 
 **La causalité, elle, est propre** : écart maximal 0,0 sur trois sondes.
 
@@ -236,7 +283,8 @@ estimations.
 **Séance 16 — la forme de la queue, déclarée par le modèle.** Le premier
 rapport réel avait rejeté les quatre modèles de covariance sur leur
 queue, pour une raison qui n'était aucun d'eux : le protocole imposait à
-tous une queue gaussienne, et le marché a un rapport ES/VaR de 1,30.
+tous une queue gaussienne — un rapport de 1,193 — là où les résidus
+réalisés en ont un de 1,79.
 `tailshape` laisse chaque modèle ajuster sa forme — un ν de Student par
 maximum de vraisemblance, exactement le procédé de `fit_decay` à la
 séance 11 — et l'ajustement est **causal** : à la date t, la forme ne
@@ -298,7 +346,7 @@ parcourues. C'est le prochain trou à boucher, et il est petit.
 
 ## 4. Le registre des erreurs
 
-Trente-neuf erreurs trouvées et corrigées, chacune verrouillée par un
+Quarante erreurs trouvées et corrigées, chacune verrouillée par un
 test de non-régression. C'est la partie du projet qui a le plus de
 valeur en entrevue, et c'est pour ça qu'on la garde.
 
@@ -344,6 +392,7 @@ valeur en entrevue, et c'est pour ça qu'on la garde.
 | 16 | Bascule de mécanisme au plafond de ν | Deux nulles différentes selon le modèle, donc des valeurs critiques incomparables |
 | 16 | Un rapport divisé par le mauvais dénominateur | ES de chaque loi sur la VaR *gaussienne* : quatre valeurs plausibles et fausses |
 | 16 | Deux valeurs critiques recopiées à la main | Exactes à l'écriture, invérifiables ensuite, périmées au changement de graine |
+| 16 | **Un chiffre inventé qui a justifié la séance** | « 1,29 à 1,37 réalisé sur le marché » étaient les rapports d'une t(8) et d'une t(5) ; le vrai, 1,786, était imprimé dans le rapport sous mes yeux |
 
 **La leçon commune, et c'est la seule phrase à retenir de ce tableau :**
 un bug numérique ne lève pas d'exception. Il produit un nombre
@@ -391,10 +440,18 @@ confiance.
 - **118 noms publics, sans tri par maturité.** Le contrat de stabilité
   est écrit, mais rien ne distingue encore l'API éprouvée de
   l'expérimentale.
-- **Le rapport réel n'a pas été relancé depuis la séance 16.** Les
-  verdicts de queue du §1bis ont été produits avec la forme gaussienne
-  imposée ; ils ne reflètent plus ce que le moteur dirait aujourd'hui.
-  C'est la première chose à refaire.
+- **La composante FORME du verdict de queue n'est pas indépendante de
+  la composante NIVEAU sur données réelles.** Quand σ̂ est en retard,
+  les résidus standardisés sont hétéroscédastiques, donc leur queue
+  mise en commun est épaisse par construction. La séance 14 a déclaré
+  ces deux composantes séparables ; elles ne le sont pas. Mécanisme
+  verrouillé par deux tests, correction non écrite. Voir §1bis.
+- **Le rapport de queue réalisé est porté par une poignée
+  d'observations.** Cinq résidus de mars 2020 sur 2 340 font 92 % de
+  l'écart au rapport annoncé. Un estimateur dominé par 0,2 % de
+  l'échantillon est comparé à un ν ajusté par maximum de vraisemblance,
+  qui par construction ignore les extrêmes : les deux ne mesurent pas
+  la même chose.
 - **Les premières périodes d'un backtest de queue ne sont plus
   notées.** L'ajustement de forme exige 250 résidus de chauffe, donc un
   rapport perd ses premières périodes évaluables. C'est le bon choix —
@@ -422,12 +479,25 @@ confiance.
 
 Par ordre de valeur décroissante, telle que je la vois aujourd'hui.
 
-1. **Relancer le rapport réel avec la forme ajustée.** Les verdicts du
-   §1bis datent de la forme gaussienne imposée. Toute la séance 16 a
-   consisté à rendre cette colonne discriminante ; on ne sait pas encore
-   ce qu'elle dit du marché de Toronto. C'est la seule chose à faire
-   avant tout le reste, et elle demande le réseau
-   (`python examples/rapport_reel.py`).
+1. **Séparer pour de bon la FORME du NIVEAU.** C'est ce que le
+   deuxième rapport réel a montré (§1bis) et c'est le sujet le plus
+   riche qui reste. Trois pistes, par ordre de promesse :
+
+   a. **Restandardiser les résidus** par une estimation causale de leur
+      propre volatilité avant d'en lire la forme. Mesuré : ramène le
+      rapport de 1,79 à 1,33, contre 1,32 annoncé. C'est la piste la
+      plus directe, et c'est exactement la simulation historique
+      filtrée de Barone-Adesi appliquée au résidu plutôt qu'au
+      rendement.
+
+   b. **Un estimateur de forme robuste**, au lieu du rapport ES/VaR
+      empirique que cinq points de mars 2020 décident. L'indice de
+      queue de Hill, ou le ν ajusté sur les résidus, sont tous deux
+      moins sensibles — et l'écart entre un estimateur robuste et un
+      estimateur sensible est lui-même une mesure utile.
+
+   c. **Juger la forme par période plutôt qu'en commun**, ce qui évite
+      de mélanger des régimes, au prix de n beaucoup plus petits.
 2. **Vérifier que GitHub Pages sert bien `docs/rapport-validation.html`**
    et mettre le lien en tête du README. Le rapport existe avec de vraies
    données dedans ; personne ne sait encore qu'il existe.

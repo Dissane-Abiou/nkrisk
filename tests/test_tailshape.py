@@ -13,11 +13,12 @@ import itertools
 import math
 
 import numpy as np
+import pandas as pd
 import pytest
 from conftest import univers_facteurs
 from scipy import stats
 
-from nkrisk.report import WARMUP_DEFAUT, build_report
+from nkrisk.report import WARMUP_DEFAUT, _ratio_empirique, build_report
 from nkrisk.tailshape import (
     MIN_OBS_DEFAUT,
     NU_MAX,
@@ -489,3 +490,117 @@ def test_lajustement_ne_part_pas_a_linfini_sur_des_donnees_normales():
         if nu < 10.0:
             bas += 1
     assert bas <= 5, f"{bas} échantillons gaussiens sur 100 ont produit un ν < 10"
+
+
+# ══════════════════════════════════════════════════════════════════════
+#  LA LIMITE TROUVÉE PAR LE MARCHÉ RÉEL, APRÈS LA SÉANCE 16
+# ══════════════════════════════════════════════════════════════════════
+#
+# Le rapport sur onze ans de données réelles rejette les quatre modèles
+# sur leur queue, et sur les DEUX composantes. La forme ajustée trouve
+# ν ≈ 4 et annonce 1,43 ; le réalisé vaut 1,79. L'ajustement ne comble
+# que 40 % de l'écart.
+#
+# La raison n'est pas que le marché ait une queue plus lourde qu'une
+# t(4). C'est que les résidus z = r/σ̂ ne sont PAS homoscédastiques
+# quand σ̂ est en retard : mesuré sur les vraies données,
+# l'écart-type annuel de z va de 0,74 en 2019 à 2,86 en 2020. Mettre
+# onze ans d'un tel mélange en commun produit une queue épaisse **par
+# construction**, quelle que soit la queue conditionnelle.
+#
+# Donc la composante FORME hérite du défaut de NIVEAU, et les deux
+# composantes que j'ai déclarées séparables à la séance 14 ne le sont
+# pas sur données réelles. Les univers simulés ne l'ont pas montré
+# parce que σ̂ y suit la vérité de près — même classe d'angle mort
+# qu'aux séances 12 et 14, la quatrième fois.
+#
+# Ces deux tests verrouillent le MÉCANISME, pas la correction : il n'y
+# en a pas encore. Ils existent pour qu'une séance future ait une
+# référence, et pour que la limite soit dans la suite de tests plutôt
+# que dans ma mémoire.
+
+
+def test_un_melange_dechelles_gaussiennes_a_une_queue_epaisse():
+    """
+    LE MÉCANISME, SANS AUCUN MODÈLE.
+
+    Trois morceaux, chacun rigoureusement gaussien, de variances
+    différentes. Le rapport ES/VaR de l'ensemble dépasse franchement
+    celui d'une gaussienne — et une restandardisation causale par la
+    volatilité locale le ramène près de 1,193.
+
+    Un estimateur de FORME appliqué à des résidus hétéroscédastiques
+    mesure donc l'hétéroscédasticité, pas la forme.
+    """
+    g = np.random.default_rng(7)
+    melange = np.concatenate(
+        [g.standard_normal(2000), g.standard_normal(40) * 3.0,
+         g.standard_normal(400)]
+    )
+    gaussien = GaussianShape().fit(melange, ALPHA).ratio
+
+    brut = _ratio_empirique(melange, ALPHA)
+    assert brut > gaussien + 0.10, (
+        f"un mélange d'échelles gaussiennes devrait paraître à queue "
+        f"lourde, rapport {brut:.3f} contre {gaussien:.3f}"
+    )
+
+    serie = pd.Series(melange)
+    locale = serie.rolling(20).std().shift(1)  # ← décalé : causal
+    recentre = _ratio_empirique((serie / locale).dropna().to_numpy(), ALPHA)
+    assert abs(recentre - gaussien) < abs(brut - gaussien) / 2.0, (
+        f"la restandardisation devrait ramener le rapport vers la "
+        f"gaussienne : {brut:.3f} → {recentre:.3f}, cible {gaussien:.3f}"
+    )
+
+
+def test_une_bouffee_de_volatilite_fait_rejeter_la_FORME():
+    """
+    LA MÊME CHOSE À TRAVERS L'INSTRUMENT, ET C'EST LE DÉFAUT.
+
+    Une bouffée de volatilité de quinze jours est un événement de
+    NIVEAU : les innovations gardent exactement la même loi
+    conditionnelle, seule leur échelle change, et une fenêtre de 252
+    jours ne peut pas la suivre.
+
+    La composante FORME la rejette quand même. Elle ne devrait pas :
+    la forme annoncée est correcte, c'est le niveau qui a manqué. Le
+    test fixe ce comportement **comme défaut connu**, avec son témoin
+    sans bouffée, pour qu'une correction future ait quelque chose à
+    faire basculer.
+    """
+
+    def verdict_de_forme(avec_bouffee: bool) -> tuple[str, float, float]:
+        donnees = univers_facteurs(12, graine=71, n_periodes=1800)
+        if avec_bouffee:
+            donnees.iloc[1200:1215] = donnees.iloc[1200:1215] * 6.0
+        rapport = build_report(
+            donnees,
+            universe="bouffée",
+            models=(SampleModel(),),
+            shape=StudentShape(),
+            n_sim=600,
+            check_causality=False,
+        )
+        detail = next(
+            f.detail for f in rapport.findings if f.instrument == "queue"
+        )
+        annonce = float(detail.split("annonce ")[1].split(",")[0])
+        realise = float(detail.split("réalisé ")[1].split(" ")[0])
+        forme = detail.split("réalisé ")[1].split("(")[1].split(")")[0]
+        return forme, annonce, realise
+
+    temoin, a_t, r_t = verdict_de_forme(avec_bouffee=False)
+    atteint, a_b, r_b = verdict_de_forme(avec_bouffee=True)
+
+    assert temoin == VALIDE, (
+        f"sans bouffée la forme doit passer : {temoin}, "
+        f"annoncé {a_t:.3f} réalisé {r_t:.3f}"
+    )
+    assert atteint == REJETE, (
+        f"défaut connu : la bouffée de NIVEAU fait rejeter la FORME. "
+        f"Si ce test échoue, le défaut a peut-être été corrigé — "
+        f"vérifier avant de changer l'assertion. Verdict {atteint}, "
+        f"annoncé {a_b:.3f} réalisé {r_b:.3f}"
+    )
+    assert r_b > r_t, "la bouffée doit épaissir la queue réalisée"

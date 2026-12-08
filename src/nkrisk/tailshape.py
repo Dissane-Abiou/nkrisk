@@ -11,13 +11,36 @@ quatre, pour la même raison — et cette raison n'était aucun d'eux.
 
     VaR = σ̂ · 1,96        ES = VaR · 1,193
 
-Sur un marché réel, le rapport ES/VaR réalisé vaut entre 1,29 et 1,37.
-Les quatre annonçaient donc la même forme fausse, et le test rejetait
-cette forme — pas la qualité de leur covariance. La colonne ne
+Sur onze ans de TSX et NYSE, le rapport ES/VaR réalisé des résidus vaut
+**1,79**. Les quatre annonçaient donc la même forme fausse, et le test
+rejetait cette forme — pas la qualité de leur covariance. La colonne ne
 discriminait rien.
 
 Ce module laisse chaque modèle déclarer sa propre forme, ajustée sur ses
 propres résidus.
+
+⚠️ CE QUE L'AJUSTEMENT NE RÉPARE PAS, ET IL FAUT LE LIRE AVANT DE S'EN
+SERVIR
+
+Sur ces mêmes données réelles, la forme ajustée trouve ν ≈ 4 et annonce
+1,43. Elle ne comble donc que 40 % de l'écart jusqu'à 1,79, et la
+composante FORME du rapport rejette encore les quatre modèles.
+
+La raison n'est pas que le marché ait une queue plus lourde qu'une t(4).
+C'est que les résidus z = r/σ̂ ne sont **pas homoscédastiques** quand σ̂
+est en retard : sur ces données, l'écart-type annuel de z va de 0,74 en
+2019 à 2,86 en 2020. Mettre onze ans d'un tel mélange en commun produit
+une queue épaisse par construction, quelle que soit la queue
+conditionnelle — et une restandardisation causale par la volatilité
+locale des résidus ramène le rapport de 1,79 à 1,33.
+
+Autrement dit la composante FORME hérite du défaut de NIVEAU, et les
+deux composantes que la séance 14 a déclarées séparables ne le sont pas
+sur un vrai marché. Les univers simulés ne l'ont pas montré parce que σ̂
+y suit la vérité de près. Le mécanisme est verrouillé par
+`test_un_melange_dechelles_gaussiennes_a_une_queue_epaisse` et
+`test_une_bouffee_de_volatilite_fait_rejeter_la_FORME` ; la correction
+n'est pas écrite.
 
 CE QUE « FORME » VEUT DIRE, ET POURQUOI C'EST SÉPARABLE
 --------------------------------------------------------

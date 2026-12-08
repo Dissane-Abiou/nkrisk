@@ -220,10 +220,23 @@ par l'ES dans FRTB, mesuré ici.
 **Un test qui impose la même forme à tous les modèles ne juge aucun d'eux.**
 Le premier rapport sur de vraies données rejetait les quatre modèles de
 covariance sur leur queue, avec un verdict unique : tous annonçaient la forme
-gaussienne qu'on leur imposait, et le marché a un rapport ES/VaR de 1,30. En
-laissant chaque modèle ajuster sa forme sur ses propres résidus, les verdicts
-se séparent — trois validés, et l'EWMA rejeté sur le **niveau** (81
-dépassements pour 45 attendus), ce qui est son vrai défaut.
+gaussienne qu'on leur imposait — un rapport ES/VaR de 1,193 — là où les
+résidus réalisés en ont un de **1,79**. En laissant chaque modèle ajuster sa
+forme sur ses propres résidus, les verdicts se séparent en simulé : trois
+validés, et l'EWMA rejeté sur le **niveau** (81 dépassements pour 45
+attendus), ce qui est son vrai défaut.
+
+**Mais sur le vrai marché, l'ajustement ne comble que 40 % de l'écart — et ce
+qui reste n'est pas de la forme.** La forme ajustée trouve ν ≈ 4 et annonce
+1,43 contre 1,79 réalisé. La cause n'est pas une queue plus lourde qu'une
+t(4) : c'est que les résidus z = r/σ̂ ne sont pas homoscédastiques quand σ̂ est
+en retard — leur écart-type annuel va de **0,74 en 2019 à 2,86 en 2020**. Onze
+ans d'un tel mélange ont une queue épaisse par construction, et une
+restandardisation causale par la volatilité locale ramène le rapport de 1,79 à
+**1,33**. La composante « forme » hérite donc du défaut de « niveau », et les
+deux composantes que j'avais déclarées séparables ne le sont pas sur données
+réelles.
+→ `test_une_bouffee_de_volatilite_fait_rejeter_la_FORME`
 
 **Une hypothèse nulle correcte peut être inutilisable.** Rendre la nulle du
 backtest d'ES causale — bâtie sur les seuls résidus antérieurs à la première
@@ -453,6 +466,24 @@ chiffre vraisemblable.**
 une phrase d'explication : exactes au moment de l'écriture, invérifiables
 ensuite, et déjà périmées après un changement de graine. Remplacées par des
 valeurs calculées dans le fichier qui les affiche.
+
+**Un chiffre que j'ai inventé, et qui a justifié une séance entière.** J'ai
+écrit — dans le journal, dans ce README, dans la docstring du module et dans un
+message de commit poussé — que « sur un marché réel le rapport ES/VaR réalisé
+vaut entre 1,29 et 1,37 ». Ce ne sont pas des mesures : ce sont les rapports
+d'une Student ν=8 et ν=5, pris dans la docstring de `shortfall.py` et présentés
+comme une observation. **La vraie valeur, 1,786, était imprimée dans le rapport
+que j'avais sous les yeux.** Elle est reproductible : remesurée à 1,788 un mois
+plus tard.
+
+Le chiffre faux était plausible, du bon ordre de grandeur, et dans le bon sens
+— il disait bien que la queue réalisée est plus épaisse qu'une gaussienne. Mais
+il a mené à une conclusion fausse sur ce que l'ajustement pouvait réparer :
+avec 1,30 pour cible, un ν ajusté à 1,43 comble l'écart et le dépasse ; avec
+1,79, il n'en comble que 40 %. **Ce n'est pas une coquille, c'est un
+raisonnement bâti sur une donnée que je n'avais pas mesurée.** Rien ne l'a
+attrapé parce qu'aucun test ne lit la prose, et c'est ce que les « narrations
+codées en dur » des séances 2 à 5 avaient déjà appris.
 
 **Et le paquet ne livrait pas `py.typed`** : les dix mille lignes
 d'annotations étaient invisibles pour quiconque l'installait.

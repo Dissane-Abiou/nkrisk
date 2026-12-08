@@ -48,11 +48,11 @@ margin-top:40px;padding-top:16px}
 table{display:block;overflow-x:auto}}
 </style></head><body><div class='wrap'>
 <h1>Rapport de validation — 12 titres TSX / NYSE</h1>
-<div class='sub'>12 actifs · 2834 observations · 2015-05-22 → 2026-11-23 · queue à 2.5% · produit le 2026-11-23 par <span class='mono'>nkrisk</span></div>
+<div class='sub'>12 actifs · 2842 observations · 2015-05-22 → 2026-12-04 · queue à 2.5% · produit le 2026-12-07 par <span class='mono'>nkrisk</span></div>
 <h2>Données — ce qui conditionne tout le reste</h2>
 <div class='card'>
 <div class='caveat'>⚠ SHOP.TO — démarrage tardif : commence le 2015-05-21, soit 97 date(s) après le plus ancien — en intersection, ce seul titre les ampute pour TOUT l&#x27;univers. L&#x27;exclure coûte peut-être moins cher.</div>
-<div class='caveat'>⚠ (univers) — calendriers désalignés : sur la fenêtre commune (2015-05-21 → 2026-11-23), 114 date(s) sur 2949 ne sont pas communes à tous (3.9%) — le choix d&#x27;alignement va changer tes chiffres</div>
+<div class='caveat'>⚠ (univers) — calendriers désalignés : sur la fenêtre commune (2015-05-21 → 2026-12-04), 115 date(s) sur 2958 ne sont pas communes à tous (3.9%) — le choix d&#x27;alignement va changer tes chiffres</div>
 </div>
 <h2>Conflits entre instruments (5)</h2>
 <div class='card conflict perimetre'>
@@ -134,32 +134,32 @@ table{display:block;overflow-x:auto}}
 </div>
 <h2>Détail des constats</h2><div class='card'>
 <div class='subj'>empirique</div><div class='kv'>
-<span><b class='v-ok'>inventaire</b> biais 1.303</span>
-<span><b class='v-ok'>protocole modèle</b> biais 1.572 sur son propre portefeuille</span>
-<span><b class='v-bad'>queue</b> forme 1.786 contre [1.150—1.241] attendu à n=2582 (REJETÉ) · niveau Z₂ = -1.038 vs -0.914 (REJETÉ) · 86 dépassements pour 65 attendus</span>
+<span><b class='v-ok'>inventaire</b> biais 1.309</span>
+<span><b class='v-ok'>protocole modèle</b> biais 1.571 sur son propre portefeuille</span>
+<span><b class='v-bad'>queue</b> forme Student ajustée, ν≈4.0 annonce 1.447, réalisé 1.811 (REJETÉ) · niveau Z₂ = -0.877 vs -0.232 (REJETÉ) · 87 dépassements pour 58 attendus</span>
 </div>
 <div class='subj'>Ledoit-Wolf</div><div class='kv'>
-<span><b class='v-ok'>inventaire</b> biais 1.324</span>
-<span><b class='v-ok'>protocole modèle</b> biais 1.477 sur son propre portefeuille</span>
-<span><b class='v-bad'>queue</b> forme 1.788 contre [1.150—1.241] attendu à n=2582 (REJETÉ) · niveau Z₂ = -1.122 vs -0.916 (REJETÉ) · 90 dépassements pour 65 attendus</span>
+<span><b class='v-ok'>inventaire</b> biais 1.330</span>
+<span><b class='v-ok'>protocole modèle</b> biais 1.476 sur son propre portefeuille</span>
+<span><b class='v-bad'>queue</b> forme Student ajustée, ν≈4.1 annonce 1.429, réalisé 1.797 (REJETÉ) · niveau Z₂ = -0.938 vs -0.228 (REJETÉ) · 89 dépassements pour 58 attendus</span>
 </div>
 <div class='subj'>EWMA λ=0.94</div><div class='kv'>
-<span><b class='v-bad'>inventaire</b> biais 1.253</span>
-<span><b class='v-bad'>protocole modèle</b> biais 1.303 sur son propre portefeuille</span>
-<span><b class='v-bad'>queue</b> forme 1.594 contre [1.150—1.241] attendu à n=2582 (REJETÉ) · niveau Z₂ = -1.445 vs -0.639 (REJETÉ) · 117 dépassements pour 65 attendus</span>
+<span><b class='v-bad'>inventaire</b> biais 1.264</span>
+<span><b class='v-bad'>protocole modèle</b> biais 1.315 sur son propre portefeuille</span>
+<span><b class='v-bad'>queue</b> forme Student ajustée, ν≈6.2 annonce 1.327, réalisé 1.581 (REJETÉ) · niveau Z₂ = -1.141 vs -0.221 (REJETÉ) · 102 dépassements pour 58 attendus</span>
 </div>
 <div class='subj'>facteurs (Marchenko-Pastur)</div><div class='kv'>
-<span><b class='v-ok'>inventaire</b> biais 1.237</span>
-<span><b class='v-ok'>protocole modèle</b> biais 1.968 sur son propre portefeuille</span>
-<span><b class='v-bad'>queue</b> forme 1.782 contre [1.150—1.241] attendu à n=2582 (REJETÉ) · niveau Z₂ = -0.817 vs -0.909 (VALIDÉ) · 77 dépassements pour 65 attendus</span>
+<span><b class='v-ok'>inventaire</b> biais 1.242</span>
+<span><b class='v-ok'>protocole modèle</b> biais 1.967 sur son propre portefeuille</span>
+<span><b class='v-bad'>queue</b> forme Student ajustée, ν≈3.7 annonce 1.485, réalisé 1.811 (REJETÉ) · niveau Z₂ = -0.677 vs -0.251 (REJETÉ) · 80 dépassements pour 58 attendus</span>
 </div>
 </div>
 <h2>Contrôles transversaux</h2><div class='card'>
 <div class='say'><b>Causalité</b> — ✓ propre sur 3 sondes (écart max 0.0e+00)</div>
 <div class='say pre'><b>Concentration</b>
 calibration globale                          0.76
-calibration hors des 11% périodes agitées     1.01
-part de la variance totale dans ces 11%   50%
+calibration hors des 10% périodes agitées     1.00
+part de la variance totale dans ces 10%   50%
 → écart CONCENTRÉ. Le modèle n&#x27;est pas biaisé, il est EN RETARD sur les changements de régime : il voit la tempête une fois qu&#x27;elle est dans sa fenêtre. Aucun facteur correctif ne répare cela — il faut un estimateur qui réagit (EWMA, GARCH).</div>
 </div>
 <div class='note'><b>Règle de conjonction.</b> Le verdict d'un modèle est le PIRE des verdicts rendus sur lui. Une absence de preuve ne compense pas une preuve : trois validations n'annulent pas un rejet, elles disent que le défaut est hors du champ de trois instruments. La colonne « contraint par » nomme l'instrument qui décide — c'est lui qui dit quoi réparer.<br><br><b>Seuil de dispersion</b> : 1.50 × le hasard. C'est une convention de gouvernance, pas une propriété des données.<br><br><b>Ce que ce rapport ne sait pas faire.</b> Il ne cherche que les conflits qu'on lui a appris à reconnaître. Deux instruments peuvent diverger d'une façon qu'il ne voit pas — exactement comme un test ne voit que ce que sa statistique regarde.</div>

@@ -6,6 +6,28 @@ du `0.x` expliquée dans [la politique de stabilité](#politique-de-stabilité).
 
 ---
 
+## [Non publié]
+
+### Corrigé
+
+- **Un chiffre de narration inventé**, propagé dans le README, le
+  journal, la docstring de `tailshape` et un message de commit : « sur
+  un marché réel le rapport ES/VaR réalisé vaut entre 1,29 et 1,37 »
+  étaient en fait les rapports d'une Student ν=8 et ν=5. La valeur
+  mesurée est **1,786**, et elle était imprimée dans le rapport de la
+  séance 14.
+
+### Ajouté
+
+- Deux tests qui verrouillent une limite trouvée par le deuxième
+  rapport réel : la composante FORME du verdict de queue n'est pas
+  indépendante de la composante NIVEAU, parce que des résidus
+  standardisés par un σ̂ en retard sont hétéroscédastiques, donc à queue
+  épaisse par construction. La correction n'est pas écrite ; les tests
+  fixent le défaut avec son témoin.
+
+---
+
 ## [0.3.0] — 2026-12-08
 
 Séance 16 : **la forme de la queue est déclarée par le modèle**, et non
