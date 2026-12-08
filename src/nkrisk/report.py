@@ -93,9 +93,13 @@ from .factors import InsufficientStructure
 from .shortfall import (
     LEVEL_FRTB,
     EmpiricalNull,
+    GaussianNull,
+    StandardizedNull,
+    StudentTNull,
     TailForecast,
     acerbi_szekely,
 )
+from .tailshape import StudentShape, TailShape
 from .types import InsufficientData
 from .validation import (
     INAPPLICABLE,
@@ -137,6 +141,17 @@ SHAPE_TOLERANCE = 0.05
 #: théorique — voir `_verdict_queue` — mais à la loi du même estimateur
 #: appliqué à des données qui vérifient l'hypothèse nulle.
 SHAPE_BOOTSTRAP = 600
+
+#: Résidus exigés avant qu'une période soit notée. L'ajustement de forme
+#: a besoin d'un historique, et les périodes antérieures ne sont PAS
+#: évaluées — retomber en silence sur une forme gaussienne mélangerait
+#: deux régimes dans un seul verdict.
+WARMUP_DEFAUT = 250
+
+#: Au-delà de ce ν, la Student est indiscernable d'une gaussienne et
+#: `StudentTNull` devient numériquement inutile — on repasse alors au
+#: rééchantillonnage des résidus de la chauffe.
+NU_PLAFOND_PARAMETRIQUE = 60.0
 
 CORPS_QUEUE = "CORPS / QUEUE"
 NIVEAU_STABILITE = "NIVEAU / STABILITÉ"
@@ -427,6 +442,9 @@ def _verdict_queue(
     alpha: float,
     n_sim: int,
     shape_tolerance: float,
+    shape: TailShape,
+    warmup: int,
+    causal_null: bool = True,
 ) -> _Queue:
     """
     Verdict du backtest d'ES, en DEUX composantes séparées.
@@ -434,40 +452,47 @@ def _verdict_queue(
     ⚠️ POURQUOI DEUX, ET C'EST UN DÉFAUT DE MA PREMIÈRE VERSION
 
     Ma première écriture passait les résidus standardisés du modèle à
-    `EmpiricalNull` et coupait la vérification de cohérence. Résultat :
-    l'hypothèse nulle était la forme de queue RÉALISÉE, donc le test ne
-    pouvait pas rejeter une forme de queue mal annoncée — il l'avait
-    absorbée dans sa propre nulle. Il validait tout.
+    `EmpiricalNull` et coupait la vérification de cohérence de la
+    séance 13. L'hypothèse nulle était donc la forme de queue RÉALISÉE,
+    et le test ne pouvait pas rejeter une forme mal annoncée — il
+    l'avait absorbée dans sa propre référence.
 
-    C'est le même piège que les séances 12 et 13 ont documenté : un test
-    ne voit que ce que sa statistique regarde, et j'avais construit une
-    statistique aveugle à la moitié de la question.
+    **LA FORME** — le modèle annonce un rapport ES/VaR ; les résidus
+    réalisés en ont un autre. Le garde-fou de la séance 13 fait le
+    travail, sans aucune simulation.
 
-    La version correcte sépare :
+    **LE NIVEAU** — Z₂ sous la nulle, qui teste la fréquence et la
+    profondeur des dépassements à forme donnée.
 
-    **LA FORME** — le modèle annonce un rapport ES/VaR gaussien
-    (environ 1,19 à 2,5 %) ; les résidus réalisés en ont un autre. Si
-    les deux divergent, le modèle se trompe sur l'épaisseur de sa queue,
-    et le garde-fou de la séance 13 le détecte sans aucune simulation.
+    ⚠️ ET POURQUOI LA FORME EST DÉSORMAIS AJUSTÉE, PAR MODÈLE
 
-    **LE NIVEAU** — Z₂ sous la nulle empirique, qui teste la fréquence
-    et la profondeur des dépassements à forme donnée.
+    Jusqu'à la séance 16 ce code imposait à chaque modèle une queue
+    gaussienne. Le premier rapport sur données réelles a donc rejeté
+    les quatre modèles pour la même raison — une raison qui n'était
+    aucun d'eux. `shape` laisse chaque modèle déclarer sa forme, et
+    l'ajustement est CAUSAL : à la date t, la forme ne voit que les
+    résidus des périodes antérieures.
 
-    Le verdict retourné est la conjonction des deux, pour la même raison
-    que partout dans ce module : une absence de preuve ne compense pas
-    une preuve.
+    `warmup` est le nombre de résidus exigés avant la première période
+    notée. Les périodes antérieures ne sont **pas** évaluées, plutôt
+    que de retomber en silence sur une forme gaussienne qui mélangerait
+    deux régimes dans un seul verdict.
+
+    `causal_null=False` reconstitue l'ancien comportement — nulle bâtie
+    sur les résidus de TOUT le chemin — pour mesurer ce que ce regard
+    vers le futur coûtait. Voir `examples/seance16.py`.
     """
     n_periodes, n_actifs = returns.shape
     w = np.full(n_actifs, 1.0 / n_actifs)
     rendements = returns.to_numpy() @ w
 
-    q = float(stats.norm.ppf(alpha))
-    ratio_annonce = _ratio_gaussien(alpha)
-
-    realises: list[float] = []
-    vars_: list[float] = []
-    ess: list[float] = []
-    sigmas: list[float] = []
+    # ---- passe 1 : les volatilités, causalement ----
+    #
+    # σ̂ ne dépend PAS de la forme, et c'est ce qui rend la séance
+    # possible : on peut produire tous les résidus d'abord, puis
+    # ajuster la forme sur ceux du passé, sans circularité.
+    sigma_par_periode = np.full(n_periodes, np.nan)
+    sigma_par_decision: dict[int, float] = {}
 
     for t in range(lookback, n_periodes, step):
         historique = returns.iloc[t - lookback : t]  # ← t EXCLU. Causalité.
@@ -483,40 +508,133 @@ def _verdict_queue(
         if variance <= 0.0:
             return _Queue(INAPPLICABLE, "variance de portefeuille non positive")
         sigma = math.sqrt(variance)
+        sigma_par_decision[t] = sigma
+        fin = min(t + step, n_periodes)
+        sigma_par_periode[t:fin] = sigma
 
+    if not sigma_par_decision:
+        return _Queue(INAPPLICABLE, "aucune prévision produite")
+
+    residu_par_periode = rendements / sigma_par_periode
+
+    # ---- passe 2 : la forme, ajustée sur le PASSÉ seulement ----
+    realises: list[float] = []
+    vars_: list[float] = []
+    ess: list[float] = []
+    sigmas: list[float] = []
+    nus: list[float] = []
+    premiere_notee: int | None = None
+    derniere_forme = None
+
+    for t in sorted(sigma_par_decision):
+        passes = residu_par_periode[lookback:t]
+        passes = passes[np.isfinite(passes)]
+        if passes.size < warmup:
+            continue  # période de chauffe : non notée, et c'est déclaré
+
+        try:
+            forme = shape.fit(passes, alpha)
+        except (InsufficientData, ValueError):
+            continue
+
+        if premiere_notee is None:
+            premiere_notee = t
+        derniere_forme = forme
+        if math.isfinite(forme.parameter):
+            nus.append(forme.parameter)
+
+        sigma = sigma_par_decision[t]
         fin = min(t + step, n_periodes)
         for idx in range(t, fin):
             realises.append(float(rendements[idx]))
-            vars_.append(sigma * (-q))
-            ess.append(sigma * (-q) * ratio_annonce)
+            vars_.append(sigma * forme.var_multiple)
+            ess.append(sigma * forme.es_multiple)
             sigmas.append(sigma)
 
-    if not realises:
-        return _Queue(INAPPLICABLE, "aucune prévision produite")
+    if not realises or derniere_forme is None or premiere_notee is None:
+        return _Queue(
+            INAPPLICABLE,
+            f"aucune période notée : la chauffe exige {warmup} résidus et "
+            f"l'historique n'en fournit pas assez après la fenêtre "
+            f"d'estimation de {lookback}",
+        )
 
     x = np.asarray(realises)
     residus = x / np.asarray(sigmas)
 
-    try:
-        nulle = EmpiricalNull(residus)
-        ratio_reel = nulle.ratio(alpha)
-    except (InsufficientData, ValueError) as exc:
-        return _Queue(INAPPLICABLE, f"nulle empirique impossible : {exc}")
-
-    # --- composante 1 : la FORME ---
+    # ---- l'hypothèse nulle ----
     #
-    # On compare le rapport réalisé à la LOI DU MÊME ESTIMATEUR sous
-    # normalité, à taille d'échantillon égale — pas à la valeur
-    # théorique. Voir `_loi_du_ratio_sous_h0` : comparer à la théorie
-    # avec un intervalle trop étroit faisait rejeter des données
-    # gaussiennes, et c'était ma première version.
+    # CAUSALE par défaut : elle n'utilise que les résidus de la chauffe,
+    # tous antérieurs à la première période notée. La bâtir sur tout le
+    # chemin — ce que faisait la séance 14 — la fait s'adapter à ce qui
+    # est arrivé, donc regarder le futur.
+    #
+    # ⚠️ ET POURQUOI ELLE EST PARAMÉTRIQUE QUAND ELLE PEUT L'ÊTRE
+    #
+    # Une nulle causale bâtie sur les résidus de la chauffe est
+    # correcte mais INSTABLE : sa largeur est décidée par une fenêtre
+    # arbitraire de quelques centaines de points. Mesuré à la
+    # séance 16, dans un univers à volatilité groupée, la valeur
+    # critique variait de −0,43 à −1,16 selon le modèle — pour les
+    # mêmes données, parce que chaque chauffe tombait sur un régime
+    # différent.
+    #
+    # Quand la forme ajustée porte un paramètre — le ν d'une Student —
+    # la nulle s'en déduit directement : un seul nombre au lieu de
+    # deux cent cinquante points, donc causale ET stable. On ne
+    # retombe sur le rééchantillonnage que si la forme n'a pas de
+    # paramètre.
+    nulle: StandardizedNull
+    try:
+        if not causal_null:
+            nulle = EmpiricalNull(residus)
+        elif math.isfinite(derniere_forme.parameter):
+            # ⚠️ PAS DE BASCULE DE MÉCANISME AU PLAFOND.
+            #
+            # Ma première version repassait au rééchantillonnage quand
+            # ν̂ dépassait le plafond. Résultat : sur des données
+            # gaussiennes, certains modèles obtenaient une nulle
+            # paramétrique et d'autres une nulle rééchantillonnée, donc
+            # des valeurs critiques incomparables sur les MÊMES
+            # données — étendue 0,193 contre 0,033 pour un mécanisme
+            # unique. Deux mécanismes valent moins qu'un seul, même
+            # moins bon.
+            #
+            # Un ν au plafond signifie « indiscernable d'une
+            # gaussienne » : la nulle est donc gaussienne, ce qui reste
+            # paramétrique et continu.
+            nulle = (
+                GaussianNull()
+                if derniere_forme.parameter >= NU_PLAFOND_PARAMETRIQUE
+                else StudentTNull(derniere_forme.parameter)
+            )
+        else:
+            base = residu_par_periode[lookback:premiere_notee]
+            nulle = EmpiricalNull(base[np.isfinite(base)])
+        ratio_reel = _ratio_empirique(residus, alpha)
+    except (InsufficientData, ValueError) as exc:
+        return _Queue(INAPPLICABLE, f"hypothèse nulle impossible : {exc}")
+    if not math.isfinite(ratio_reel):
+        return _Queue(INAPPLICABLE, "rapport de queue réalisé non calculable")
+
+    # ---- composante 1 : la FORME ----
+    #
+    # On compare le rapport ANNONCÉ par la forme ajustée au rapport
+    # RÉALISÉ, en passant par la loi du même estimateur sous
+    # l'hypothèse que l'annonce est juste. Voir `_loi_du_ratio_sous_h0`.
     loi_h0 = _loi_du_ratio_sous_h0(residus.size, alpha, SHAPE_BOOTSTRAP)
     if loi_h0.size < 50:
         return _Queue(INAPPLICABLE, "loi de référence du rapport non calculable")
 
-    bas, haut = (float(x) for x in np.quantile(loi_h0, (0.025, 0.975)))
-    attendu_a_cette_taille = float(np.median(loi_h0))
-    ecart = ratio_reel - attendu_a_cette_taille
+    # La loi de référence est gaussienne ; on la recentre sur le rapport
+    # que la forme annonce, puisque c'est lui l'hypothèse à tester.
+    centre_h0 = float(np.median(loi_h0))
+    annonce = derniere_forme.ratio
+    bas, haut = (
+        float(x) + (annonce - centre_h0)
+        for x in np.quantile(loi_h0, (0.025, 0.975))
+    )
+    ecart = ratio_reel - annonce
 
     significatif = not (bas <= ratio_reel <= haut)
     materiel = abs(ecart) > shape_tolerance
@@ -530,13 +648,13 @@ def _verdict_queue(
     else:
         v_forme = SURVEILLANCE  # queue annoncée plus épaisse : prudent, coûteux
 
-    # --- composante 2 : le NIVEAU ---
+    # ---- composante 2 : le NIVEAU ----
     try:
         prev = TailForecast(
             var=np.asarray(vars_),
             es=np.asarray(ess),
             alpha=alpha,
-            method=f"{modele.name}, forme gaussienne annoncée",
+            method=f"{modele.name}, forme {shape.name}",
         )
         resultat = acerbi_szekely(
             x, prev, null=nulle, n_sim=n_sim, check_ratio=False
@@ -547,18 +665,18 @@ def _verdict_queue(
     v_niveau = REJETE if resultat.rejected else VALIDE
 
     verdict = max((v_forme, v_niveau), key=lambda v: SEVERITE.get(v, 0))
+    nu_moyen = f", ν≈{float(np.mean(nus)):.1f}" if nus else ""
     detail = (
-        f"forme {ratio_reel:.3f} contre [{bas:.3f}—{haut:.3f}] attendu à "
-        f"n={residus.size} ({v_forme}) · niveau Z₂ = "
-        f"{resultat.statistic:+.3f} "
-        f"vs {resultat.critical_value:+.3f} ({v_niveau}) · "
-        f"{resultat.n_breaches} dépassements pour "
+        f"forme {shape.name}{nu_moyen} annonce {annonce:.3f}, réalisé "
+        f"{ratio_reel:.3f} ({v_forme}) · niveau Z₂ = "
+        f"{resultat.statistic:+.3f} vs {resultat.critical_value:+.3f} "
+        f"({v_niveau}) · {resultat.n_breaches} dépassements pour "
         f"{resultat.expected_breaches:.0f} attendus"
     )
     return _Queue(
         verdict=verdict,
         detail=detail,
-        shape_announced=attendu_a_cette_taille,
+        shape_announced=annonce,
         shape_realised=ratio_reel,
         shape_verdict=v_forme,
         level_verdict=v_niveau,
@@ -576,6 +694,9 @@ def build_report(
     alpha: float = LEVEL_FRTB,
     dispersion_max: float = DISPERSION_MAX,
     shape_tolerance: float = SHAPE_TOLERANCE,
+    shape: TailShape | None = None,
+    warmup: int = WARMUP_DEFAUT,
+    causal_null: bool = True,
     n_sim: int = 4000,
     check_causality: bool = True,
 ) -> ValidationReport:
@@ -607,6 +728,12 @@ def build_report(
 
     if models is None:
         models = (SampleModel(), LedoitWolfModel(), EwmaModel(), FactorCovariance())
+    if shape is None:
+        # Par défaut, chaque modèle ajuste sa propre queue de Student.
+        # Avant la séance 16 c'était `GaussianShape()`, imposée à tous,
+        # et le premier rapport réel a rejeté les quatre modèles pour
+        # cette seule raison.
+        shape = StudentShape()
 
     index = returns.index
     fenetre = (
@@ -738,6 +865,9 @@ def build_report(
             alpha=alpha,
             n_sim=n_sim,
             shape_tolerance=shape_tolerance,
+            shape=shape,
+            warmup=warmup,
+            causal_null=causal_null,
         )
         queues[modele.name] = q
         findings.append(Finding("queue", modele.name, q.verdict, q.detail))

@@ -6,6 +6,61 @@ du `0.x` expliquée dans [la politique de stabilité](#politique-de-stabilité).
 
 ---
 
+## [0.3.0] — 2026-12-08
+
+Séance 16 : **la forme de la queue est déclarée par le modèle**, et non
+plus imposée par le test.
+
+### ⚠️ Ruptures
+
+- **`report.build_report` juge désormais la queue avec une forme de
+  Student ajustée par modèle**, là où elle imposait à tous une forme
+  gaussienne. Les verdicts de l'instrument `queue` changent donc sur
+  des données déjà analysées — c'est l'objet de la séance : le réglage
+  précédent rejetait les quatre modèles pour une raison qui n'était
+  aucun d'eux.
+
+  *Migration* : `build_report(..., shape=GaussianShape())` reproduit
+  exactement le comportement de la 0.2.0.
+
+- **Les premières périodes d'un backtest de queue ne sont plus
+  notées.** L'ajustement de forme exige un historique : `warmup=250`
+  résidus par défaut. Les périodes de chauffe sont **déclarées non
+  évaluées** plutôt que jugées avec une forme de repli, ce qui
+  mélangerait deux régimes dans un verdict. Le nombre de dépassements
+  attendus d'un rapport baisse en conséquence.
+
+### Ajouté
+
+- **`nkrisk.tailshape`** : `TailShape` (Protocol), `GaussianShape`
+  (le témoin, conservé pour mesurer ce que l'ajustement apporte),
+  `StudentShape` (ν par maximum de vraisemblance, fenêtre glissante),
+  `EmpiricalShape` (simulation historique filtrée), `ShapeEstimate`,
+  `student_multiples`, `fit_student_nu`, `get_shape`.
+- `build_report(shape=…, warmup=…, causal_null=…)`. `causal_null=False`
+  reconstitue la nulle de la 0.2.0, bâtie sur tout le chemin — elle
+  existe pour **mesurer** ce que ce regard vers le futur coûtait, pas
+  pour être utilisée.
+- 33 tests (`tests/test_tailshape.py`), dont un test de causalité par
+  espionnage de l'ajustement : il vérifie que la fenêtre vue par la
+  forme croît d'exactement `step` entre deux dates de décision, ce qui
+  n'est possible que si chaque appel voit le passé et rien de plus.
+
+### Corrigé
+
+- **La nulle du backtest d'ES regardait le futur.** Elle était bâtie
+  sur les résidus de tout le chemin. Elle est désormais déduite du ν
+  ajusté sur les seules périodes de chauffe : causale, et **stable** —
+  étendue de la valeur critique entre modèles ramenée de 0,221 à 0,038
+  en régime agité.
+- Une bascule de mécanisme au plafond de ν, qui donnait des valeurs
+  critiques incomparables selon le modèle, sur les mêmes données.
+- `examples/seance16.py` : un rapport ES/VaR divisé par la VaR
+  gaussienne au lieu de celle de chaque loi, et deux valeurs critiques
+  recopiées à la main dans une phrase d'explication.
+
+---
+
 ## [0.2.0] — 2026-11-25
 
 Séance 15 : durcissement d'ingénierie. Aucune mesure nouvelle ; ce sont

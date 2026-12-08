@@ -36,7 +36,7 @@ sa note de migration ; une rupture non documentée est un bogue.
 #:
 #: Un littéral ne peut pas faire ça. Remplacer une duplication par un
 #: mécanisme introduit un mode de panne que la duplication n'avait pas.
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 from .backtest import (
     BacktestResult,
@@ -140,6 +140,16 @@ from .stress import (
     stress,
     stress_table,
 )
+from .tailshape import (
+    EmpiricalShape,
+    GaussianShape,
+    ShapeEstimate,
+    StudentShape,
+    TailShape,
+    fit_student_nu,
+    get_shape,
+    student_multiples,
+)
 from .types import Estimate, InsufficientData
 from .validation import (
     INAPPLICABLE,
@@ -194,6 +204,7 @@ __all__ = [
     "DeflatedSharpe",
     "DrawdownEpisode",
     "EmpiricalNull",
+    "EmpiricalShape",
     "EqualWeight",
     "Estimate",
     "EwmaModel",
@@ -203,6 +214,7 @@ __all__ = [
     "FactorShock",
     "Finding",
     "GaussianNull",
+    "GaussianShape",
     "InsufficientData",
     "InsufficientStructure",
     "KupiecResult",
@@ -217,14 +229,17 @@ __all__ = [
     "Probe",
     "RiskDecomposition",
     "SampleModel",
+    "ShapeEstimate",
     "Shock",
     "StandardizedNull",
     "Strategy",
     "StressResult",
+    "StudentShape",
     "StudentTNull",
     "TailComparison",
     "TailForecast",
     "TailRisk",
+    "TailShape",
     "ValidationReport",
     "VolatilityShock",
     "acerbi_szekely",
@@ -252,8 +267,10 @@ __all__ = [
     "expected_max_drawdown",
     "expected_maximum_sharpe",
     "fit_decay",
+    "fit_student_nu",
     "fz_loss",
     "geometric_return",
+    "get_shape",
     "half_life",
     "historical_var",
     "kupiec_test",
@@ -273,6 +290,7 @@ __all__ = [
     "simple_returns",
     "stress",
     "stress_table",
+    "student_multiples",
     "subadditivity_counterexample",
     "tail_statistic",
     "ulcer_index",

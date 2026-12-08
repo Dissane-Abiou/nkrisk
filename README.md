@@ -38,8 +38,8 @@ sans avertissement.
 
 ```bash
 pip install -e ".[dev]"
-pytest tests/ -q          # 429 tests rapides (~25 s)
-pytest tests/ -q -m ""    # 452 tests, couverture Monte Carlo incluse (~51 s)
+pytest tests/ -q          # 459 tests rapides (~60 s)
+pytest tests/ -q -m ""    # 485 tests, couverture Monte Carlo incluse (~95 s)
 ruff check src/ tests/ examples/
 mypy src/nkrisk           # configuration `strict`
 ```
@@ -67,6 +67,7 @@ validation croisée)
 | `data.quality` | détection d'anomalies, politiques d'alignement de calendriers, annualisation correcte |
 | `validation` | statistique de biais, intervalle par blocs, fiche de modèle, inventaire — la validation indépendante du moteur par lui-même |
 | `shortfall` | backtest d'Expected Shortfall (Acerbi-Székely), valeurs critiques simulées, perte de Fissler-Ziegel — la mesure que Bâle impose depuis FRTB |
+| `tailshape` | la forme de queue déclarée par le modèle : ν de Student ajusté par vraisemblance, forme empirique, témoin gaussien — ajustement causal |
 | `report` | réconcilie tous les instruments en un verdict unique, nomme les conflits et les interprète |
 | `rendering` | la couche de présentation du rapport — HTML autonome, sans ressource externe |
 | `selection` | Sharpe dégonflé et longueur minimale de piste : la correction du biais de sélection |
@@ -99,6 +100,19 @@ contiennent la vraie valeur. Le résultat doit être ≈ 95 %.
 Ledoit-Wolf est comparée à celle de scikit-learn, écrite par d'autres
 personnes à partir du même article. Concordance à 10⁻¹⁸ sur δ et sur la
 matrice complète, dans quatre régimes N/T différents.
+
+**Et, hors hiérarchie, les tests de causalité.** Un calcul peut être juste
+et le protocole qui l'emploie malhonnête, parce qu'il a laissé entrer une
+information que la date de décision ne connaissait pas. Aucun des quatre
+niveaux ne voit cela : le nombre produit est correct, c'est son droit de
+l'être qui ne l'est pas. Deux mécanismes y répondent — l'audit par
+corruption de la séance 8 (on altère l'avenir, on rejoue, on vérifie
+qu'aucune décision antérieure n'a bougé) et, depuis la séance 16,
+l'**espionnage de l'ajustement** : on remplace la forme de queue par un
+mouchard et on vérifie que la fenêtre qu'elle reçoit croît d'exactement un
+pas entre deux dates de décision, ce qui n'est possible que si chaque appel
+voit le passé et rien de plus.
+→ `test_la_forme_ne_voit_jamais_le_futur`
 
 ---
 
@@ -195,6 +209,29 @@ N(N+1)/2, portés par les mêmes 66 observations effectives.
 calibré pour une VaR à un jour : employé pour prévoir un mois, il bruite plus
 qu'il n'anticipe (1,14 contre 1,09 pour λ=0,97, dont la demi-vie de 23 jours
 épouse l'horizon).
+
+**À 2,5 %, la VaR est presque aveugle à l'épaisseur de la queue.** En passant
+d'une gaussienne à une Student à 3 degrés de liberté, à variance égale, la VaR
+change de **−6,3 %** — et dans le sens de la baisse — pendant que l'ES change
+de **+24,5 %**. La masse partie dans les extrêmes doit bien venir de quelque
+part, et elle vient du quantile. C'est l'argument de Bâle pour remplacer la VaR
+par l'ES dans FRTB, mesuré ici.
+
+**Un test qui impose la même forme à tous les modèles ne juge aucun d'eux.**
+Le premier rapport sur de vraies données rejetait les quatre modèles de
+covariance sur leur queue, avec un verdict unique : tous annonçaient la forme
+gaussienne qu'on leur imposait, et le marché a un rapport ES/VaR de 1,30. En
+laissant chaque modèle ajuster sa forme sur ses propres résidus, les verdicts
+se séparent — trois validés, et l'EWMA rejeté sur le **niveau** (81
+dépassements pour 45 attendus), ce qui est son vrai défaut.
+
+**Une hypothèse nulle correcte peut être inutilisable.** Rendre la nulle du
+backtest d'ES causale — bâtie sur les seuls résidus antérieurs à la première
+période notée — la rend juste et **instable** : sa largeur est décidée par la
+fenêtre arbitraire sur laquelle la chauffe est tombée. Étendue de la valeur
+critique entre quatre modèles, sur les mêmes données en régime agité : **0,221**
+pour une nulle rééchantillonnée, contre **0,038** pour une nulle paramétrique
+déduite du ν ajusté. Un seul nombre vaut mieux que deux cent cinquante points.
 
 **La VaR n'est pas une mesure de risque cohérente.** Deux obligations
 indépendantes à 4 % de défaut ont chacune une VaR à 95 % de zéro ; leur
@@ -391,6 +428,31 @@ séance 2, invisible parce qu'aucun test ne comparait deux estimations.
 configuration se limitait à deux options : aucune fonction n'était
 obligée d'être annotée et dix retours `Any` traversaient le moteur.
 Passer en `strict` a demandé quatorze corrections, toutes réelles.
+
+**Ma correction d'un regard vers le futur en a introduit un autre, plus
+subtil.** La nulle du backtest de queue était bâtie sur les résidus de *tout*
+le chemin — donc sur l'avenir des décisions qu'elle juge. J'ai prédit que ce
+regard rendait le test trop indulgent ; la mesure m'a contredit, il le rend plus
+**sévère** (la valeur critique monte, donc les rejets augmentent). Puis ma
+propre correction causale s'est révélée instable entre modèles, et la troisième
+version — paramétrique, déduite du ν ajusté — a dû repasser par une quatrième
+pour supprimer une **bascule de mécanisme** au plafond de ν : certains modèles
+obtenaient une nulle paramétrique et d'autres une nulle rééchantillonnée, donc
+des valeurs critiques incomparables sur les mêmes données.
+→ `test_la_nulle_parametrique_est_plus_stable_que_la_reechantillonnee`
+
+**Une colonne de narration qui divisait par le mauvais dénominateur.** Le
+tableau de démonstration affichait le rapport ES/VaR de chaque loi en divisant
+son ES par la VaR *gaussienne* au lieu de la sienne. Les quatre valeurs étaient
+plausibles, monotones, du bon ordre de grandeur — et fausses. Ce qui l'a
+démasqué est qu'elles ne correspondaient pas à celles que la séance 13 avait
+dérivées indépendamment. **Deux chemins vers le même nombre valent mieux qu'un
+chiffre vraisemblable.**
+
+**Et deux valeurs critiques recopiées à la main** depuis un script jetable dans
+une phrase d'explication : exactes au moment de l'écriture, invérifiables
+ensuite, et déjà périmées après un changement de graine. Remplacées par des
+valeurs calculées dans le fichier qui les affiche.
 
 **Et le paquet ne livrait pas `py.typed`** : les dix mille lignes
 d'annotations étaient invisibles pour quiconque l'installait.

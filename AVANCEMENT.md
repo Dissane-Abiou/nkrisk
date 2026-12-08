@@ -1,7 +1,7 @@
 # nkrisk — État d'avancement
 
 **Dépôt** · github.com/Dissane-Abiou/nkrisk
-**Dernière mise à jour** · 25 novembre 2026, après la séance 15
+**Dernière mise à jour** · 8 décembre 2026, après la séance 16
 
 > Ce fichier est le journal de bord du projet : ce qui existe, ce que
 > chaque séance a produit, ce qui ne marche pas encore, et ce qui vient
@@ -17,14 +17,15 @@
 
 | | |
 |---|---|
-| **Séances** | 15 |
-| **Commits** | 16, du 23 août au 25 novembre 2026 |
-| **Modules** | 19 |
-| **Lignes versionnées** | ~25 700, dont ~24 000 de Python |
-| **Répartition** | 10 299 source · 8 042 tests · 5 617 démonstrations |
-| **Tests** | 452 (429 rapides ~25 s · 23 Monte Carlo ~51 s) |
-| **Couverture** | 89 % |
-| **Analyse statique** | ruff propre · **`mypy --strict`** sans erreur (21 fichiers) |
+| **Séances** | 16 |
+| **Commits** | 19, du 23 août au 8 décembre 2026 |
+| **Version** | 0.3.0 |
+| **Modules** | 20 |
+| **Lignes versionnées** | ~27 200, dont ~25 500 de Python |
+| **Répartition** | 10 869 source · 8 626 tests · 5 968 démonstrations |
+| **Tests** | 485 (459 rapides ~60 s · 26 Monte Carlo ~35 s) |
+| **Couverture** | 90 % |
+| **Analyse statique** | ruff propre · **`mypy --strict`** sans erreur (22 fichiers) |
 | **CI** | GitHub Actions, 4 travaux, Python 3.11 / 3.12 / 3.13 |
 | **Sécurité** | modèle de menace écrit, 40 tests d'attaque |
 | **Licence** | MIT, avec `AUTEURS.md` et obligation d'attribution |
@@ -98,15 +99,21 @@ ES = VaR·1,193. Sur un marché réel, le rapport ES/VaR réalisé vaut entre
 Le verdict de queue rejette donc l'hypothèse gaussienne que *j'ai*
 imposée, pas la qualité des estimateurs de covariance. C'est une
 information vraie et utile — une queue gaussienne est fausse sur un vrai
-marché — mais elle ne discrimine pas entre les quatre modèles. Le
-correctif est identifié : laisser chaque modèle déclarer sa propre forme
-de queue, ajustée causalement sur ses résidus.
+marché — mais elle ne discrimine pas entre les quatre modèles.
+
+**✅ Corrigé à la séance 16.** Chaque modèle ajuste désormais sa propre
+forme de queue, causalement, et la colonne discrimine : sur un univers à
+queues de Student, la forme imposée donne **un seul** verdict pour les
+quatre modèles, la forme ajustée en donne **deux** — trois modèles
+validés et l'EWMA rejeté sur le *niveau* (81 dépassements pour 45
+attendus), ce qui est son vrai défaut. Reste à relancer le rapport réel
+pour voir ce que cela change sur le marché de Toronto.
 
 **La causalité, elle, est propre** : écart maximal 0,0 sur trois sondes.
 
 ---
 
-## 2. Les quinze séances
+## 2. Les seize séances
 
 | # | Date | Sujet | Le résultat qui reste |
 |---|---|---|---|
@@ -125,6 +132,7 @@ de queue, ajustée causalement sur ses résidus.
 | 13 | 24 nov. | Backtest d'Expected Shortfall | La VaR se backteste sans rien supposer, l'ES non |
 | 14 | 24 nov. | Rapport de validation | Le moteur forme une opinion, et nomme ses propres conflits |
 | 15 | 25 nov. | Durcissement d'ingénierie | Ce qui rend un code consommable n'est pas dans le code |
+| 16 | 7–8 déc. | La forme de la queue, déclarée par le modèle | Un test qui impose la même forme à tous ne juge aucun d'eux |
 
 ### Le détail, pour les séances qui portent le plus
 
@@ -225,15 +233,43 @@ estimations.
 → `py.typed`, `CHANGELOG.md`, `tests/conftest.py`, `tests/test_paquet.py`,
 `src/nkrisk/rendering.py`, `src/nkrisk/selection.py`, 23 tests
 
+**Séance 16 — la forme de la queue, déclarée par le modèle.** Le premier
+rapport réel avait rejeté les quatre modèles de covariance sur leur
+queue, pour une raison qui n'était aucun d'eux : le protocole imposait à
+tous une queue gaussienne, et le marché a un rapport ES/VaR de 1,30.
+`tailshape` laisse chaque modèle ajuster sa forme — un ν de Student par
+maximum de vraisemblance, exactement le procédé de `fit_decay` à la
+séance 11 — et l'ajustement est **causal** : à la date t, la forme ne
+voit que les résidus antérieurs.
+
+Le fait qui a motivé la séance : **à α = 2,5 %, la VaR est presque
+aveugle à l'épaisseur de la queue.** Gaussienne → Student(3), à variance
+égale, la VaR change de −6,3 % — *vers le bas* — et l'ES de +24,5 %. La
+masse partie dans les extrêmes vient du quantile. C'est l'argument de
+Bâle pour FRTB, mesuré.
+
+Trois erreurs de ma part dans cette séance, et la plus instructive n'est
+pas la première : ma correction du regard vers le futur en a introduit
+un autre. La nulle était bâtie sur tout le chemin ; la rendre causale la
+rend juste et **instable**, parce que sa largeur est décidée par la
+fenêtre arbitraire où la chauffe est tombée (étendue de la valeur
+critique entre modèles : 0,221). La déduire du ν ajusté la rend causale
+*et* stable (0,038). Puis il a fallu une quatrième version, parce que la
+troisième basculait de mécanisme au plafond de ν et produisait des
+valeurs critiques incomparables sur les mêmes données.
+→ `src/nkrisk/tailshape.py` (414 lignes, couverture 100 %),
+`report._verdict_queue` réécrit en deux passes, `examples/seance16.py`,
+33 tests dont un test de causalité par espionnage
+
 ---
 
-## 3. Les dix-neuf modules
+## 3. Les vingt modules
 
 | Module | Lignes | Couv. | Contenu |
 |---|---|---|---|
 | `types` | 185 | 88 % | `Estimate`, `InsufficientData` |
 | `returns` | 476 | 91 % | rendements, volatilité, Sharpe, traînée |
-| `covariance` | 276 | 70 % | empirique, Ledoit-Wolf, conditionnement |
+| `covariance` | 276 | 72 % | empirique, Ledoit-Wolf, conditionnement |
 | `ewma` | 535 | 89 % | pondération exponentielle, taille effective, ajustement de λ |
 | `factors` | 923 | 94 % | facteurs statistiques, Marchenko-Pastur, attribution |
 | `risk` | 364 | 86 % | Euler, diversification, paris effectifs, parité |
@@ -243,15 +279,16 @@ estimations.
 | `stress` | 516 | 91 % | moteur de scénarios par `Protocol` |
 | `backtest` | 1 152 | 87 % | rejeu causal, audit, coûts, Sharpe dégonflé |
 | `validation` | 998 | 88 % | biais, intervalle par blocs, fiche, inventaire |
-| `shortfall` | 820 | 94 % | Acerbi-Székely, nulles explicites, perte de Fissler-Ziegel |
-| `report` | 862 | 91 % | réconciliation des instruments, conflits interprétés |
+| `shortfall` | 894 | 93 % | Acerbi-Székely, nulles explicites, perte de Fissler-Ziegel |
+| `tailshape` | 414 | **100 %** | forme de queue ajustée causalement : ν de Student, empirique, témoin gaussien |
+| `report` | 992 | 91 % | réconciliation des instruments, conflits interprétés |
 | `rendering` | 216 | 98 % | la présentation du rapport, séparée du domaine |
-| `selection` | 270 | — | Sharpe dégonflé, longueur minimale de piste |
+| `selection` | 270 | 80 % | Sharpe dégonflé, longueur minimale de piste |
 | `data.market` | 432 | 89 % | sources injectables, validées |
 | `data.quality` | 742 | 91 % | anomalies, alignement, annualisation |
 | `data.synthetic` | 288 | 81 % | générateurs à vérité connue |
 
-**Le point faible visible : `covariance` à 70 %**, la plus basse du
+**Le point faible visible : `covariance` à 72 %**, la plus basse du
 dépôt. Ce n'est pas que le module soit mal testé — Ledoit-Wolf est
 validé à 10⁻¹⁵ contre scikit-learn — mais ses branches de diagnostic
 (`diagnostic()`, les messages de conditionnement) ne sont pas
@@ -261,7 +298,7 @@ parcourues. C'est le prochain trou à boucher, et il est petit.
 
 ## 4. Le registre des erreurs
 
-Trente-cinq erreurs trouvées et corrigées, chacune verrouillée par un
+Trente-neuf erreurs trouvées et corrigées, chacune verrouillée par un
 test de non-régression. C'est la partie du projet qui a le plus de
 valeur en entrevue, et c'est pour ça qu'on la garde.
 
@@ -302,6 +339,11 @@ valeur en entrevue, et c'est pour ça qu'on la garde.
 | 15 | `py.typed` absent | 10 000 lignes d'annotations invisibles pour qui installe le paquet |
 | 15 | **Une correction pire que le défaut** | La version lue depuis `importlib.metadata` dépendait de `sys.path` ; le test de cohérence passait au vert |
 | 15 | « mypy strict propre » dépendait de numpy | Passait avec numpy 2.5.3, échouait avec 2.4.4 : les stubs changent |
+| 16 | **Prédiction réfutée sur le sens d'un biais** | J'ai prédit que la nulle non causale rendait le test indulgent ; elle le rend plus **sévère** |
+| 16 | **Ma correction en a introduit une autre** | Nulle causale mais instable : étendue 0,221 entre modèles sur les mêmes données |
+| 16 | Bascule de mécanisme au plafond de ν | Deux nulles différentes selon le modèle, donc des valeurs critiques incomparables |
+| 16 | Un rapport divisé par le mauvais dénominateur | ES de chaque loi sur la VaR *gaussienne* : quatre valeurs plausibles et fausses |
+| 16 | Deux valeurs critiques recopiées à la main | Exactes à l'écriture, invérifiables ensuite, périmées au changement de graine |
 
 **La leçon commune, et c'est la seule phrase à retenir de ce tableau :**
 un bug numérique ne lève pas d'exception. Il produit un nombre
@@ -333,9 +375,10 @@ confiance.
   `SECURITE.md` ; ce n'est pas fait.
 - **Pas de documentation générée.** Elle vit dans les docstrings et le
   README.
-- **Cinq modules dépassent encore 800 lignes** : `validation` (998),
-  `backtest` (953), `factors` (929), `shortfall` (894), `report` (862).
-  Deux scissions ont été faites à la séance 15 ; les autres attendent.
+- **Cinq modules dépassent encore 800 lignes** : `report` (992),
+  `validation` (998), `backtest` (953), `factors` (929), `shortfall`
+  (894). Deux scissions ont été faites à la séance 15 ; `report` a
+  grossi de 130 lignes à la séance 16, donc le problème empire.
 - **Toute propriété vérifiée par un outil dépend de la version de cet
   outil et de ses stubs.** Deux fois en une séance, une affirmation vraie
   sur une machine s'est révélée fausse sur l'autre : la version lue
@@ -345,12 +388,23 @@ confiance.
 - **Les actions de la CI restent épinglées par étiquette mutable.** La
   marche à suivre est dans `SECURITE.md` ; elle demande un accès à
   l'API GitHub que l'environnement de développement n'a pas.
-- **110 noms publics, sans tri par maturité.** Le contrat de stabilité
+- **118 noms publics, sans tri par maturité.** Le contrat de stabilité
   est écrit, mais rien ne distingue encore l'API éprouvée de
   l'expérimentale.
-- **Le verdict de queue teste l'hypothèse gaussienne imposée par le
-  protocole, pas les modèles.** Les quatre sont rejetés pour la même
-  raison, donc la colonne ne discrimine pas. Voir §1bis.
+- **Le rapport réel n'a pas été relancé depuis la séance 16.** Les
+  verdicts de queue du §1bis ont été produits avec la forme gaussienne
+  imposée ; ils ne reflètent plus ce que le moteur dirait aujourd'hui.
+  C'est la première chose à refaire.
+- **Les premières périodes d'un backtest de queue ne sont plus
+  notées.** L'ajustement de forme exige 250 résidus de chauffe, donc un
+  rapport perd ses premières périodes évaluables. C'est le bon choix —
+  retomber sur une forme de repli mélangerait deux régimes dans un
+  verdict — mais c'est une perte d'information réelle, et sur un
+  historique court elle rend l'instrument inapplicable.
+- **La forme ajustée suppose que la queue est stationnaire sur la
+  fenêtre d'ajustement** (1 000 jours par défaut). Rien ne le garantit,
+  et le plafond est un compromis arbitraire entre stationnarité et
+  nombre de points.
 - **Le rapport réel n'exclut pas SHOP.TO**, alors que sa propre section
   « données » recommande de le faire : il signale le coût sans en tirer
   la conséquence.
@@ -368,13 +422,12 @@ confiance.
 
 Par ordre de valeur décroissante, telle que je la vois aujourd'hui.
 
-1. **Une forme de queue par modèle, ajustée causalement.** Le verdict de
-   queue impose aujourd'hui une queue gaussienne à tout le monde et
-   rejette les quatre pour la même raison. Laisser chaque modèle
-   déclarer sa forme — par un ν de Student ajusté sur ses propres
-   résidus, à la manière de `fit_decay` à la séance 11 — rendrait la
-   colonne discriminante. C'est la suite directe de ce que le premier
-   rapport réel a montré.
+1. **Relancer le rapport réel avec la forme ajustée.** Les verdicts du
+   §1bis datent de la forme gaussienne imposée. Toute la séance 16 a
+   consisté à rendre cette colonne discriminante ; on ne sait pas encore
+   ce qu'elle dit du marché de Toronto. C'est la seule chose à faire
+   avant tout le reste, et elle demande le réseau
+   (`python examples/rapport_reel.py`).
 2. **Vérifier que GitHub Pages sert bien `docs/rapport-validation.html`**
    et mettre le lien en tête du README. Le rapport existe avec de vraies
    données dedans ; personne ne sait encore qu'il existe.
@@ -407,18 +460,18 @@ cd ~/Desktop/nkrisk
 
 pip install -e ".[dev]"
 
-pytest -q                     # 369 tests rapides
-pytest -q -m ""               # 390 tests, Monte Carlo inclus
+pytest -q                     # 459 tests rapides (~60 s)
+pytest -q -m ""               # 485 tests, Monte Carlo inclus (~95 s)
 pytest -q -m "" --cov=src/nkrisk --cov-report=term
 ruff check src/ tests/ examples/
 mypy src/nkrisk
 
-python examples/seance14.py   # la dernière séance
+python examples/seance16.py   # la dernière séance (~31 s)
 python examples/rapport_reel.py      # le rapport sur vraies actions (réseau + yfinance)
 python examples/donnees_reelles.py   # demande le réseau (yfinance)
 ```
 
-Les démonstrations `examples/seance1.py` à `seance14.py` se lisent dans
+Les démonstrations `examples/seance1.py` à `seance16.py` se lisent dans
 l'ordre : chacune raconte ce qu'elle a mesuré, y compris quand la mesure
 a contredit ce que j'avais prédit.
 
