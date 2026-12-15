@@ -38,8 +38,8 @@ sans avertissement.
 
 ```bash
 pip install -e ".[dev]"
-pytest tests/ -q          # 459 tests rapides (~60 s)
-pytest tests/ -q -m ""    # 485 tests, couverture Monte Carlo incluse (~95 s)
+pytest tests/ -q          # 490 tests rapides (~60 s)
+pytest tests/ -q -m ""    # 516 tests, couverture Monte Carlo incluse (~90 s)
 ruff check src/ tests/ examples/
 mypy src/nkrisk           # configuration `strict`
 ```
@@ -67,6 +67,7 @@ validation croisée)
 | `data.quality` | détection d'anomalies, politiques d'alignement de calendriers, annualisation correcte |
 | `validation` | statistique de biais, intervalle par blocs, fiche de modèle, inventaire — la validation indépendante du moteur par lui-même |
 | `shortfall` | backtest d'Expected Shortfall (Acerbi-Székely), valeurs critiques simulées, perte de Fissler-Ziegel — la mesure que Bâle impose depuis FRTB |
+| `external` | **valider le modèle de quelqu'un d'autre** : deux colonnes entrent — ce qui était annoncé, ce qui s'est produit — un rapport sort |
 | `tailshape` | la forme de queue déclarée par le modèle : ν de Student ajusté par vraisemblance, forme empirique, témoin gaussien — ajustement causal |
 | `report` | réconcilie tous les instruments en un verdict unique, nomme les conflits et les interprète |
 | `rendering` | la couche de présentation du rapport — HTML autonome, sans ressource externe |
@@ -209,6 +210,19 @@ N(N+1)/2, portés par les mêmes 66 observations effectives.
 calibré pour une VaR à un jour : employé pour prévoir un mois, il bruite plus
 qu'il n'anticipe (1,14 contre 1,09 pour λ=0,97, dont la demi-vie de 23 jours
 épouse l'horizon).
+
+**Un diagnostic peut mesurer le marché et l'imputer au modèle.** Le diagnostic
+de concentration du projet — celui qui produit le « calibration globale 0,76,
+mais 1,00 hors des tempêtes » cité plus bas — a été mesuré sur un oracle dont le
+biais vaut **exactement 1 par construction**. Il annonçait une calibration de
+**0,944** et le déclarait « écart concentré » **97 fois sur 100**. Deux causes :
+les deux côtés du rapport n'étaient pas agrégés de la même façon (inégalité de
+Jensen), et la règle de décision — « la part de variance des périodes agitées
+dépasse 2,5 fois leur part en nombre » — est satisfaite par **tout** processus à
+volatilité groupée, quel que soit le modèle jugé. Après correction : oracle
+parfait 1,005 et jamais concentré, biais uniforme de 0,8 retrouvé à 0,804 et
+déclaré uniforme, vrai retard de régime détecté 8 fois sur 8.
+→ `test_le_diagnostic_nacusse_pas_un_modele_parfait`
 
 **À 2,5 %, la VaR est presque aveugle à l'épaisseur de la queue.** En passant
 d'une gaussienne à une Student à 3 degrés de liberté, à variance égale, la VaR
@@ -466,6 +480,18 @@ chiffre vraisemblable.**
 une phrase d'explication : exactes au moment de l'écriture, invérifiables
 ensuite, et déjà périmées après un changement de graine. Remplacées par des
 valeurs calculées dans le fichier qui les affiche.
+
+**Un diagnostic qui mesurait le marché et l'imputait au modèle, pendant huit
+séances.** Le « 0,76 global, 1,00 hors tempête, écart CONCENTRÉ » est le
+résultat le plus cité de ce dépôt depuis la séance 9. Mesuré à la séance 17 sur
+un oracle parfait : le même diagnostic annonce 0,944 et crie « concentré » 97
+fois sur 100. La docstring de la méthode **met en garde contre l'inégalité de
+Jensen trois paragraphes avant de la commettre** — le numérateur moyenne des
+écarts-types, le dénominateur prend la racine de la moyenne des variances. Et la
+règle de décision mesurait le regroupement de volatilité du marché. La direction
+du résultat survit, la magnitude non, et le verdict venait d'un seuil non
+valide. Même classe que l'angle mort de protocole de la séance 12 : **l'erreur
+était dans l'instrument, et son propre texte la nommait sans la voir.**
 
 **Un chiffre que j'ai inventé, et qui a justifié une séance entière.** J'ai
 écrit — dans le journal, dans ce README, dans la docstring du module et dans un

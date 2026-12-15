@@ -1,8 +1,7 @@
 # nkrisk — État d'avancement
 
 **Dépôt** · github.com/Dissane-Abiou/nkrisk
-**Dernière mise à jour** · 8 décembre 2026, après la séance 16 et le
-deuxième rapport sur données réelles
+**Dernière mise à jour** · 14 décembre 2026, après la séance 17
 
 > Ce fichier est le journal de bord du projet : ce qui existe, ce que
 > chaque séance a produit, ce qui ne marche pas encore, et ce qui vient
@@ -18,15 +17,15 @@ deuxième rapport sur données réelles
 
 | | |
 |---|---|
-| **Séances** | 16 |
-| **Commits** | 20, du 23 août au 8 décembre 2026 |
-| **Version** | 0.3.0 |
-| **Modules** | 20 |
+| **Séances** | 17 |
+| **Commits** | 21, du 23 août au 14 décembre 2026 |
+| **Version** | 0.4.0 |
+| **Modules** | 21 |
 | **Lignes versionnées** | ~27 200, dont ~25 500 de Python |
 | **Répartition** | 10 869 source · 8 626 tests · 5 968 démonstrations |
-| **Tests** | 487 (461 rapides ~60 s · 26 Monte Carlo ~35 s) |
+| **Tests** | 516 (490 rapides ~60 s · 26 Monte Carlo ~30 s) |
 | **Couverture** | 90 % |
-| **Analyse statique** | ruff propre · **`mypy --strict`** sans erreur (22 fichiers) |
+| **Analyse statique** | ruff propre · **`mypy --strict`** sans erreur (23 fichiers) |
 | **CI** | GitHub Actions, 4 travaux, Python 3.11 / 3.12 / 3.13 |
 | **Sécurité** | modèle de menace écrit, 40 tests d'attaque |
 | **Licence** | MIT, avec `AUTEURS.md` et obligation d'attribution |
@@ -160,7 +159,7 @@ Le mécanisme est verrouillé par deux tests, la correction n'est pas
 
 ---
 
-## 2. Les seize séances
+## 2. Les dix-sept séances
 
 | # | Date | Sujet | Le résultat qui reste |
 |---|---|---|---|
@@ -180,6 +179,7 @@ Le mécanisme est verrouillé par deux tests, la correction n'est pas
 | 14 | 24 nov. | Rapport de validation | Le moteur forme une opinion, et nomme ses propres conflits |
 | 15 | 25 nov. | Durcissement d'ingénierie | Ce qui rend un code consommable n'est pas dans le code |
 | 16 | 7–8 déc. | La forme de la queue, déclarée par le modèle | Un test qui impose la même forme à tous ne juge aucun d'eux |
+| 17 | 14 déc. | Valider le modèle de quelqu'un d'autre | Un diagnostic peut mesurer le marché et l'imputer au modèle |
 
 ### Le détail, pour les séances qui portent le plus
 
@@ -309,9 +309,41 @@ valeurs critiques incomparables sur les mêmes données.
 `report._verdict_queue` réécrit en deux passes, `examples/seance16.py`,
 33 tests dont un test de causalité par espionnage
 
+**Séance 17 — valider le modèle de quelqu'un d'autre.** Premier module
+dont la raison d'être est commerciale. Jusqu'ici le moteur ne validait
+que ses propres modèles de covariance ; une institution ne donne jamais
+sa matrice, elle donne deux colonnes — ce que son modèle avait annoncé
+et ce qui s'est produit. `external` fait tourner sur ces deux colonnes
+la statistique de biais, le backtest d'ES à forme ajustée causalement,
+le diagnostic de concentration et un détecteur d'anticipation, et rend
+le même `ValidationReport` que le rapport interne.
+
+Le modèle d'un client n'étant pas réexécutable, **l'audit de causalité
+de la séance 8 est impossible** : la causalité des prévisions devient une
+hypothèse, et le rapport l'écrit dans ses caveats au lieu de laisser
+croire qu'elle a été contrôlée. Le détecteur la sonde sans la prouver,
+et sa puissance est documentée parce qu'elle est faible : il ne voit la
+fuite qu'au-delà d'environ 40 % de contamination.
+
+Mais le résultat de la séance est ailleurs, et il touche un chiffre
+publié. **Le diagnostic de concentration — celui qui produit le « 0,76
+global, 1,00 hors tempête, écart CONCENTRÉ » cité partout depuis la
+séance 9 — déclare CONCENTRÉ un oracle parfait 97 fois sur 100**, et lui
+annonce une calibration de 0,944 alors que son biais vaut exactement 1
+par construction. Deux causes : une agrégation différente des deux côtés
+du rapport, contre laquelle sa propre docstring met en garde trois
+paragraphes plus haut ; et une règle de décision qui mesure le
+regroupement de volatilité du marché plutôt que le modèle jugé. Après
+correction — agrégation en variance des deux côtés, et comparaison de
+l'écart à ce qu'une prévision parfaite produirait sur le même chemin σ̂ —
+l'oracle parfait sort à 1,005 et n'est jamais concentré, un biais
+uniforme de 0,8 est retrouvé à 0,804, et un vrai retard de régime est
+détecté 8 fois sur 8.
+→ `src/nkrisk/external.py` (791 lignes), 29 tests
+
 ---
 
-## 3. Les vingt modules
+## 3. Les vingt-et-un modules
 
 | Module | Lignes | Couv. | Contenu |
 |---|---|---|---|
@@ -328,6 +360,7 @@ valeurs critiques incomparables sur les mêmes données.
 | `backtest` | 1 152 | 87 % | rejeu causal, audit, coûts, Sharpe dégonflé |
 | `validation` | 998 | 88 % | biais, intervalle par blocs, fiche, inventaire |
 | `shortfall` | 894 | 93 % | Acerbi-Székely, nulles explicites, perte de Fissler-Ziegel |
+| `external` | 791 | 95 % | valider un modèle externe : deux colonnes, détecteur d'anticipation, concentration corrigée |
 | `tailshape` | 414 | **100 %** | forme de queue ajustée causalement : ν de Student, empirique, témoin gaussien |
 | `report` | 992 | 91 % | réconciliation des instruments, conflits interprétés |
 | `rendering` | 216 | 98 % | la présentation du rapport, séparée du domaine |
@@ -346,7 +379,7 @@ parcourues. C'est le prochain trou à boucher, et il est petit.
 
 ## 4. Le registre des erreurs
 
-Quarante erreurs trouvées et corrigées, chacune verrouillée par un
+Quarante-trois erreurs trouvées et corrigées, chacune verrouillée par un
 test de non-régression. C'est la partie du projet qui a le plus de
 valeur en entrevue, et c'est pour ça qu'on la garde.
 
@@ -392,6 +425,9 @@ valeur en entrevue, et c'est pour ça qu'on la garde.
 | 16 | Bascule de mécanisme au plafond de ν | Deux nulles différentes selon le modèle, donc des valeurs critiques incomparables |
 | 16 | Un rapport divisé par le mauvais dénominateur | ES de chaque loi sur la VaR *gaussienne* : quatre valeurs plausibles et fausses |
 | 16 | Deux valeurs critiques recopiées à la main | Exactes à l'écriture, invérifiables ensuite, périmées au changement de graine |
+| 17 | **Un diagnostic qui mesurait le marché, pendant 8 séances** | Oracle parfait annoncé à 0,944 et « CONCENTRÉ » 97 fois sur 100 ; sa docstring met en garde contre Jensen trois paragraphes avant de le commettre |
+| 17 | Un seuil qui mesurait le regroupement de volatilité | « part de variance > 2,5 × part de périodes » est vrai de tout GARCH, quel que soit le modèle jugé |
+| 17 | **Un détecteur réécrit à l'identique** | Je croyais corriger la sonde d'anticipation ; les deux formulations donnaient le même nombre à la 3ᵉ décimale |
 | 16 | **Un chiffre inventé qui a justifié la séance** | « 1,29 à 1,37 réalisé sur le marché » étaient les rapports d'une t(8) et d'une t(5) ; le vrai, 1,786, était imprimé dans le rapport sous mes yeux |
 
 **La leçon commune, et c'est la seule phrase à retenir de ce tableau :**
@@ -440,6 +476,14 @@ confiance.
 - **118 noms publics, sans tri par maturité.** Le contrat de stabilité
   est écrit, mais rien ne distingue encore l'API éprouvée de
   l'expérimentale.
+- **🔴 `backtest.calibration_diagnosis` porte toujours les deux artefacts
+  mesurés à la séance 17**, et c'est elle qui a produit le « 0,76 · 1,00 ·
+  CONCENTRÉ » publié dans le README, ce journal, le dossier CV et le
+  rapport de validation HTML. La direction du résultat survit — 0,76 est
+  très au-dessous du plancher de 1,005 — mais la magnitude est
+  surestimée et le verdict vient d'un seuil non valide. **À remesurer
+  avec `external.calibration_concentration` avant de citer ce chiffre
+  devant un employeur ou un client.**
 - **La composante FORME du verdict de queue n'est pas indépendante de
   la composante NIVEAU sur données réelles.** Quand σ̂ est en retard,
   les résidus standardisés sont hétéroscédastiques, donc leur queue

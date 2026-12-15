@@ -36,7 +36,7 @@ sa note de migration ; une rupture non documentée est un bogue.
 #:
 #: Un littéral ne peut pas faire ça. Remplacer une duplication par un
 #: mécanisme introduit un mode de panne que la duplication n'avait pas.
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 from .backtest import (
     BacktestResult,
@@ -68,6 +68,15 @@ from .ewma import (
     ewma_weights,
     fit_decay,
     half_life,
+)
+from .external import (
+    AnticipationProbe,
+    ConcentrationDiagnosis,
+    ForecastSeries,
+    anticipation_probe,
+    calibration_concentration,
+    forecasts_from_frame,
+    validate_forecasts,
 )
 from .factors import (
     FactorAttribution,
@@ -193,9 +202,11 @@ __all__ = [
     "TRADING_DAYS_PER_YEAR",
     "VALIDE",
     "AcerbiSzekelyResult",
+    "AnticipationProbe",
     "BacktestResult",
     "BiasTest",
     "Combined",
+    "ConcentrationDiagnosis",
     "Conflict",
     "CorrelationShock",
     "CovarianceEstimate",
@@ -213,6 +224,7 @@ __all__ = [
     "FactorModel",
     "FactorShock",
     "Finding",
+    "ForecastSeries",
     "GaussianNull",
     "GaussianShape",
     "InsufficientData",
@@ -245,10 +257,12 @@ __all__ = [
     "acerbi_szekely",
     "annualized_mean_return",
     "annualized_volatility",
+    "anticipation_probe",
     "attribute_risk",
     "bias_statistic",
     "build_inventory",
     "build_report",
+    "calibration_concentration",
     "calmar_ratio",
     "compare_tail_models",
     "compound_annualize",
@@ -268,6 +282,7 @@ __all__ = [
     "expected_maximum_sharpe",
     "fit_decay",
     "fit_student_nu",
+    "forecasts_from_frame",
     "fz_loss",
     "geometric_return",
     "get_shape",
@@ -295,6 +310,7 @@ __all__ = [
     "tail_statistic",
     "ulcer_index",
     "validate_covariance_model",
+    "validate_forecasts",
     "volatility_drag",
     "walk_forward",
     "with_materiality",

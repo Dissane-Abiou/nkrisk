@@ -421,6 +421,40 @@ class BacktestResult:
         Répond à une seule question : l'écart de calibration est-il
         UNIFORME ou CONCENTRÉ sur quelques périodes agitées ?
 
+        ⚠️⚠️ CETTE MÉTHODE PORTE DEUX ARTEFACTS MESURÉS. NE PAS CITER
+        SES CHIFFRES SANS LIRE CE QUI SUIT.
+
+        La séance 17 a mesuré son comportement sur un oracle
+        conditionnel **dont le biais vaut exactement 1 par
+        construction** et qui n'a aucun retard de régime. Résultat :
+        calibration globale annoncée **0,944**, et verdict
+        « CONCENTRÉ » **97 fois sur 100**.
+
+        1. **Jensen, et la docstring en met en garde trois paragraphes
+           plus bas avant de le commettre.** Le numérateur moyenne des
+           écarts-types, le dénominateur prend la racine de la moyenne
+           des variances. Comme √(moyenne des variances) ≥ moyenne des
+           écarts-types, le rapport est inférieur à 1 dès que la
+           volatilité bouge, prévision parfaite comprise.
+
+        2. **Le seuil mesure le marché et l'impute au modèle.** La règle
+           « part de variance > 2,5 × part de périodes » est satisfaite
+           par tout processus à volatilité groupée : le décile le plus
+           agité d'un GARCH porte toujours environ un tiers de la
+           variance, quelle que soit la qualité du modèle jugé.
+
+        **`external.calibration_concentration` corrige les deux** : les
+        deux côtés sont agrégés en variance, et l'écart est comparé à ce
+        qu'une prévision parfaitement calibrée produirait sur le même
+        chemin σ̂. Après correction, l'oracle parfait sort à 1,005 et
+        n'est jamais déclaré concentré.
+
+        Le « 0,76 · 1,00 · CONCENTRÉ » publié depuis la séance 9 vient
+        d'ici. La **direction** du résultat survit — 0,76 est très
+        au-dessous du plancher de 1,005 — mais la magnitude est
+        surestimée et le verdict vient d'un seuil non valide. À
+        remesurer.
+
         Les deux diagnostics appellent des remèdes opposés. Un biais
         uniforme se corrige par un facteur ; un modèle en retard sur les
         changements de régime, non — il faut changer d'estimateur.

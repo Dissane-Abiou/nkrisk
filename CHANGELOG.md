@@ -6,6 +6,71 @@ du `0.x` expliquée dans [la politique de stabilité](#politique-de-stabilité).
 
 ---
 
+## [0.4.0] — 2026-12-14
+
+Séance 17 : **valider le modèle de quelqu'un d'autre.** Jusqu'ici le
+moteur ne validait que ses propres modèles de covariance. Une
+institution ne donne jamais sa matrice de covariance — elle donne deux
+colonnes : ce que son modèle avait annoncé, et ce qui s'est produit.
+
+### Ajouté
+
+- **`nkrisk.external`** : `ForecastSeries` (les deux colonnes, validées
+  à la construction), `validate_forecasts` (le rapport complet),
+  `anticipation_probe`, `calibration_concentration`,
+  `forecasts_from_frame`. Le rapport produit est un `ValidationReport`,
+  donc `table()`, `verdict_for()`, `binding_instrument()` et
+  `to_html()` fonctionnent sans rien de plus.
+- **Un garde-fou d'échelle qui refuse le mélange quotidien/annualisé**
+  et *nomme* la cause. C'est le défaut le plus banal de l'exercice : les
+  deux colonnes ont la bonne longueur, aucune n'a de trou, et le biais
+  sort à √252 ≈ 15,9 au lieu de 1 sans qu'une seule ligne ne plante.
+- **Un détecteur d'anticipation.** Le modèle d'un client n'étant pas
+  réexécutable, l'audit de causalité de la séance 8 est impossible : la
+  causalité des prévisions est une **hypothèse**, et le rapport l'écrit
+  dans ses caveats plutôt que de laisser croire qu'elle a été vérifiée.
+  Le détecteur la sonde sans la prouver — il compare la corrélation de
+  σ̂ₜ avec la période qu'elle annonce à celle avec la période qu'elle a
+  observée.
+- 29 tests (`tests/test_external.py`).
+
+### Corrigé
+
+- **Deux artefacts dans le diagnostic de concentration, vieux de huit
+  séances.** Mesuré sur un oracle conditionnel dont le biais vaut
+  exactement 1 par construction, l'ancien diagnostic annonçait une
+  calibration globale de **0,944** et le déclarait « CONCENTRÉ »
+  **97 fois sur 100** :
+
+  1. les deux côtés du rapport n'étaient pas agrégés de la même façon —
+     moyenne des écarts-types au numérateur, racine de la moyenne des
+     variances au dénominateur. Par Jensen, le rapport est donc
+     inférieur à 1 dès que la volatilité bouge, même pour une prévision
+     parfaite ;
+  2. la règle « part de variance > 2,5 × part de périodes » mesure le
+     **regroupement de volatilité du marché**, pas le modèle jugé : le
+     décile le plus agité d'un GARCH porte toujours environ un tiers de
+     la variance.
+
+  Corrigé en agrégeant les deux côtés en variance et en comparant
+  l'écart à **ce qu'une prévision parfaite produirait sur le chemin σ̂ du
+  client**. Après correction : oracle parfait 1,005 et jamais concentré,
+  oracle ×0,8 retrouvé à 0,804 et déclaré uniforme, vrai retard de
+  régime détecté 8 fois sur 8.
+
+### ⚠️ Conséquence à traiter
+
+- **`backtest.calibration_diagnosis` porte toujours les deux artefacts**,
+  et c'est elle qui a produit le « calibration globale 0,76 · hors
+  tempête 1,00 · écart CONCENTRÉ » publié depuis la séance 9 dans le
+  README, le journal et le rapport de validation. La direction du
+  résultat survit — 0,76 est très au-dessous du plancher de 1,005 — mais
+  **la magnitude est surestimée et le verdict « CONCENTRÉ » provient
+  d'un seuil qui se déclenche sur n'importe quel marché groupé.** À
+  remesurer avec l'instrument corrigé.
+
+---
+
 ## [Non publié]
 
 ### Corrigé
