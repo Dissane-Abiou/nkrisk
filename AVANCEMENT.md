@@ -21,8 +21,8 @@
 | **Commits** | 21, du 23 août au 14 décembre 2026 |
 | **Version** | 0.4.0 |
 | **Modules** | 21 |
-| **Lignes versionnées** | ~27 200, dont ~25 500 de Python |
-| **Répartition** | 10 869 source · 8 626 tests · 5 968 démonstrations |
+| **Lignes versionnées** | 29 199, dont 27 144 de Python et 2 055 de documentation |
+| **Répartition** | 11 901 source · 9 275 tests · 5 968 démonstrations |
 | **Tests** | 516 (490 rapides ~60 s · 26 Monte Carlo ~30 s) |
 | **Couverture** | 90 % |
 | **Analyse statique** | ruff propre · **`mypy --strict`** sans erreur (23 fichiers) |
@@ -35,6 +35,12 @@
 Windows / Python 3.14 (machine de travail). Les démonstrations produisent
 les mêmes chiffres au millième près sur les deux — c'est en partie ce que
 paie la correction des signes propres de la séance 7.
+
+La suite complète tourne en **89 s** sur la machine de développement et
+en **289 s** sur la machine Windows. Le facteur 3,2 est stable d'une
+séance à l'autre : c'est la machine, pas une régression. À noter parce
+que le jour où la suite dépassera dix minutes, le réflexe sera
+d'accuser le dernier module ajouté alors que ce sera l'accumulation.
 
 ---
 
@@ -339,7 +345,7 @@ l'écart à ce qu'une prévision parfaite produirait sur le même chemin σ̂ �
 l'oracle parfait sort à 1,005 et n'est jamais concentré, un biais
 uniforme de 0,8 est retrouvé à 0,804, et un vrai retard de régime est
 détecté 8 fois sur 8.
-→ `src/nkrisk/external.py` (791 lignes), 29 tests
+→ `src/nkrisk/external.py` (959 lignes, couverture 90 %), 29 tests
 
 ---
 
@@ -360,7 +366,7 @@ détecté 8 fois sur 8.
 | `backtest` | 1 152 | 87 % | rejeu causal, audit, coûts, Sharpe dégonflé |
 | `validation` | 998 | 88 % | biais, intervalle par blocs, fiche, inventaire |
 | `shortfall` | 894 | 93 % | Acerbi-Székely, nulles explicites, perte de Fissler-Ziegel |
-| `external` | 791 | 95 % | valider un modèle externe : deux colonnes, détecteur d'anticipation, concentration corrigée |
+| `external` | 959 | 90 % | valider un modèle externe : deux colonnes, détecteur d'anticipation, concentration corrigée |
 | `tailshape` | 414 | **100 %** | forme de queue ajustée causalement : ν de Student, empirique, témoin gaussien |
 | `report` | 992 | 91 % | réconciliation des instruments, conflits interprétés |
 | `rendering` | 216 | 98 % | la présentation du rapport, séparée du domaine |
